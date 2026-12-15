@@ -9,127 +9,151 @@
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background: #07090e;
+    background: #06080d;
     color: #fff;
     min-height: 100vh;
-    padding-bottom: 100px;
+    padding-bottom: 110px;
     overflow-x: hidden;
     background-image:
-      radial-gradient(circle at 15% 10%, rgba(99,102,241,0.18), transparent 45%),
-      radial-gradient(circle at 85% 35%, rgba(168,85,247,0.15), transparent 45%),
-      radial-gradient(circle at 50% 90%, rgba(251,191,36,0.08), transparent 50%);
+      radial-gradient(ellipse at 15% 0%, rgba(99,102,241,0.25), transparent 45%),
+      radial-gradient(ellipse at 85% 25%, rgba(168,85,247,0.20), transparent 45%),
+      radial-gradient(ellipse at 50% 95%, rgba(251,191,36,0.10), transparent 50%);
+    background-attachment: fixed;
   }
   .top {
     position: sticky; top: 0; z-index: 50;
-    background: rgba(7,9,14,0.88);
-    backdrop-filter: blur(28px);
+    background: rgba(6,8,13,0.88);
+    backdrop-filter: blur(30px);
     padding: 16px 18px;
     display: flex; justify-content: space-between; align-items: center;
     border-bottom: 1px solid rgba(255,255,255,0.07);
+    box-shadow: 0 4px 24px rgba(0,0,0,0.4);
   }
   .brand {
-    font-weight: 900; font-size: 21px; letter-spacing: 2.5px;
-    background: linear-gradient(135deg, #818cf8, #c084fc, #fbbf24);
+    font-weight: 900; font-size: 22px; letter-spacing: 3px;
+    background: linear-gradient(135deg, #818cf8 0%, #c084fc 50%, #fbbf24 100%);
     -webkit-background-clip: text; background-clip: text;
     -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 2px 8px rgba(168,85,247,0.4));
   }
   .balance-box {
-    background: linear-gradient(135deg, #1a1e2a, #0f1219);
-    border: 1px solid rgba(251,191,36,0.3);
-    padding: 9px 16px; border-radius: 16px;
-    display: flex; align-items: center; gap: 8px;
-    box-shadow: 0 6px 24px rgba(251,191,36,0.15);
+    background: linear-gradient(135deg, #1a1f2e 0%, #0f1219 100%);
+    border: 1px solid rgba(251,191,36,0.35);
+    padding: 10px 18px; border-radius: 18px;
+    display: flex; align-items: center; gap: 9px;
+    box-shadow: 0 6px 28px rgba(251,191,36,0.18), inset 0 1px 0 rgba(255,255,255,0.08);
+    position: relative; overflow: hidden;
   }
-  .balance-box .val { font-weight: 900; font-size: 18px; color: #fbbf24; }
+  .balance-box::before {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(251,191,36,0.15), transparent);
+    animation: shimmer 3s infinite;
+  }
+  @keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+  .balance-box .val { font-weight: 900; font-size: 18px; color: #fbbf24; position: relative; }
 
   .tabs {
-    display: flex; gap: 8px; padding: 16px 18px 8px;
+    display: flex; gap: 10px; padding: 18px 18px 10px;
     overflow-x: auto; scrollbar-width: none;
   }
   .tabs::-webkit-scrollbar { display: none; }
   .tab {
-    background: #12151f; color: #8b93a7;
-    padding: 11px 20px; border-radius: 16px;
+    background: linear-gradient(135deg, #141824 0%, #0e1118 100%);
+    color: #8b93a7;
+    padding: 12px 22px; border-radius: 16px;
     font-weight: 800; font-size: 14px;
     white-space: nowrap; cursor: pointer;
-    border: 1px solid rgba(255,255,255,0.06);
-    transition: all 0.25s;
+    border: 1px solid rgba(255,255,255,0.07);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
   }
   .tab.active {
-    background: linear-gradient(135deg, #6366f1, #a855f7);
+    background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
     color: #fff;
-    border-color: rgba(255,255,255,0.2);
-    box-shadow: 0 6px 22px rgba(139,92,246,0.45);
-    transform: translateY(-1px);
+    border-color: rgba(255,255,255,0.25);
+    box-shadow: 0 8px 28px rgba(139,92,246,0.5), inset 0 1px 0 rgba(255,255,255,0.2);
+    transform: translateY(-2px);
   }
-  .section { padding: 14px 18px; display: none; animation: fadeIn 0.3s ease; }
+  .section { padding: 14px 18px; display: none; animation: fadeIn 0.35s ease; }
   .section.active { display: block; }
-  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
   /* КЕЙСЫ */
   .cases-grid {
     display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px;
   }
   .case-card {
-    background: linear-gradient(165deg, #171b27, #0f1219);
-    border-radius: 20px; padding: 20px 14px;
+    background: linear-gradient(165deg, #181d2a 0%, #0f1219 100%);
+    border-radius: 22px; padding: 22px 14px;
     cursor: pointer; border: 1px solid rgba(255,255,255,0.08);
     position: relative; overflow: hidden;
-    transition: all 0.25s;
-    box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05);
   }
-  .case-card:active { transform: scale(0.96); }
+  .case-card::after {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(circle at 50% 0%, rgba(255,255,255,0.10), transparent 55%);
+    opacity: 0; transition: opacity 0.3s;
+    pointer-events: none;
+  }
+  .case-card:active { transform: scale(0.95); }
+  .case-card:active::after { opacity: 1; }
   .case-card .glow {
-    position: absolute; top: -40px; right: -40px;
-    width: 130px; height: 130px; border-radius: 50%;
-    filter: blur(50px); opacity: 0.65;
+    position: absolute; top: -45px; right: -45px;
+    width: 140px; height: 140px; border-radius: 50%;
+    filter: blur(55px); opacity: 0.75;
+    animation: pulseGlow 3s infinite ease-in-out;
   }
+  @keyframes pulseGlow { 0%,100% { opacity: 0.75; } 50% { opacity: 0.45; } }
   .case-card .emoji {
-    font-size: 48px; margin-bottom: 10px; display: block;
-    filter: drop-shadow(0 4px 14px rgba(0,0,0,0.45));
-    transition: transform 0.25s;
+    font-size: 50px; margin-bottom: 12px; display: block;
+    filter: drop-shadow(0 6px 18px rgba(0,0,0,0.5));
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
-  .case-card:active .emoji { transform: scale(1.12); }
-  .case-card .name { font-weight: 800; font-size: 15px; margin-bottom: 4px; }
-  .case-card .price { font-size: 13px; color: #fbbf24; font-weight: 900; }
+  .case-card:active .emoji { transform: scale(1.15) rotate(-5deg); }
+  .case-card .name { font-weight: 800; font-size: 15px; margin-bottom: 5px; letter-spacing: 0.3px; }
+  .case-card .price { font-size: 13px; color: #fbbf24; font-weight: 900; letter-spacing: 0.3px; }
 
   /* МОДАЛКА + РУЛЕТКА */
   .modal-back {
-    position: fixed; inset: 0; background: rgba(0,0,0,0.82);
+    position: fixed; inset: 0; background: rgba(0,0,0,0.85);
     display: none; align-items: flex-end; z-index: 100;
-    backdrop-filter: blur(6px);
+    backdrop-filter: blur(8px);
   }
   .modal-back.show { display: flex; }
   .modal {
-    background: linear-gradient(180deg, #161a26, #0e1118);
-    width: 100%; border-radius: 28px 28px 0 0;
-    padding: 22px 18px 30px; max-height: 88vh; overflow-y: auto;
-    animation: slideUp 0.35s cubic-bezier(0.2, 0.9, 0.3, 1);
-    border-top: 1px solid rgba(255,255,255,0.1);
+    background: linear-gradient(180deg, #171b28 0%, #0d1017 100%);
+    width: 100%; border-radius: 30px 30px 0 0;
+    padding: 24px 18px 32px; max-height: 90vh; overflow-y: auto;
+    animation: slideUp 0.4s cubic-bezier(0.2, 0.9, 0.3, 1);
+    border-top: 1px solid rgba(255,255,255,0.12);
+    box-shadow: 0 -10px 40px rgba(0,0,0,0.6);
   }
   @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
-  .modal h2 { font-size: 20px; margin-bottom: 4px; font-weight: 800; }
+  .modal h2 { font-size: 21px; margin-bottom: 5px; font-weight: 900; }
   .modal .price-tag { color: #fbbf24; font-weight: 900; margin-bottom: 16px; font-size: 16px; }
 
   .roulette-wrap {
-    position: relative; height: 150px; margin: 18px 0;
-    background: #0b0e15; border-radius: 18px; overflow: hidden;
-    border: 1px solid rgba(255,255,255,0.08);
-    box-shadow: inset 0 0 30px rgba(0,0,0,0.6);
+    position: relative; height: 156px; margin: 18px 0;
+    background: #090c12; border-radius: 20px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.09);
+    box-shadow: inset 0 0 40px rgba(0,0,0,0.8), 0 4px 20px rgba(0,0,0,0.4);
   }
   .roulette-line {
     position: absolute; left: 50%; top: 0; bottom: 0; width: 2px;
-    background: linear-gradient(180deg, #fbbf24, #f59e0b);
+    background: linear-gradient(180deg, #fbbf24, #f59e0b, #fbbf24);
     transform: translateX(-50%); z-index: 5;
-    box-shadow: 0 0 14px #fbbf24;
+    box-shadow: 0 0 18px #fbbf24, 0 0 40px rgba(251,191,36,0.5);
   }
   .roulette-line::before {
-    content: '▼'; position: absolute; top: -2px; left: 50%;
-    transform: translateX(-50%); color: #fbbf24; font-size: 15px;
+    content: '▼'; position: absolute; top: -3px; left: 50%;
+    transform: translateX(-50%); color: #fbbf24; font-size: 16px;
+    filter: drop-shadow(0 0 6px #fbbf24);
   }
   .roulette-line::after {
-    content: '▲'; position: absolute; bottom: -2px; left: 50%;
-    transform: translateX(-50%); color: #fbbf24; font-size: 15px;
+    content: '▲'; position: absolute; bottom: -3px; left: 50%;
+    transform: translateX(-50%); color: #fbbf24; font-size: 16px;
+    filter: drop-shadow(0 0 6px #fbbf24);
   }
   .roulette-track {
     display: flex; gap: 10px; position: absolute; top: 50%;
@@ -137,136 +161,196 @@
     will-change: transform;
   }
   .roulette-item {
-    width: 100px; height: 100px; flex-shrink: 0;
-    border-radius: 16px; background: #171b26;
+    width: 104px; height: 104px; flex-shrink: 0;
+    border-radius: 18px;
+    background: linear-gradient(160deg, #1a1f2e, #11141d);
     display: flex; flex-direction: column; align-items: center;
-    justify-content: center; gap: 4px;
+    justify-content: center; gap: 5px;
     border: 1px solid rgba(255,255,255,0.08);
     font-size: 12px; font-weight: 700; color: #cbd5e1;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
   }
-  .roulette-item.win { border-color: #fbbf24; background: #221a10; color: #fbbf24; box-shadow: 0 0 20px rgba(251,191,36,0.4); }
-  .roulette-item .item-icon { font-size: 32px; }
-  .roulette-item .item-val { font-size: 14px; font-weight: 800; }
-  .roulette-result { text-align: center; font-size: 18px; font-weight: 800; margin: 12px 0; min-height: 26px; }
+  .roulette-item.win {
+    border-color: #fbbf24; background: linear-gradient(160deg, #2a2010, #1a130a);
+    color: #fbbf24;
+    box-shadow: 0 0 30px rgba(251,191,36,0.6), inset 0 0 20px rgba(251,191,36,0.2);
+    animation: winPulse 0.6s ease;
+  }
+  @keyframes winPulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+  .roulette-item .item-icon { font-size: 34px; filter: drop-shadow(0 2px 8px rgba(0,0,0,0.5)); }
+  .roulette-item .item-val { font-size: 14px; font-weight: 900; }
+  .roulette-result { text-align: center; font-size: 19px; font-weight: 900; margin: 14px 0; min-height: 28px; }
 
   /* МИНЁР */
-  .field-label { display: block; font-size: 12px; color: #8b93a7; margin-bottom: 6px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; }
-  .inp, .sel {
-    width: 100%; padding: 15px 16px; border-radius: 14px;
-    background: #141822; border: 1px solid rgba(255,255,255,0.09);
-    color: #fff; font-size: 16px; margin-bottom: 12px; font-weight: 600;
-    outline: none; transition: border-color 0.2s;
+  .field-label {
+    display: block; font-size: 12px; color: #8b93a7;
+    margin-bottom: 7px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.7px;
   }
-  .inp:focus, .sel:focus { border-color: #6366f1; }
+  .inp, .sel {
+    width: 100%; padding: 16px 18px; border-radius: 16px;
+    background: linear-gradient(135deg, #161a26, #0e1118);
+    border: 1px solid rgba(255,255,255,0.09);
+    color: #fff; font-size: 16px; margin-bottom: 14px; font-weight: 700;
+    outline: none; transition: all 0.2s;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+  .inp:focus, .sel:focus {
+    border-color: #6366f1;
+    box-shadow: 0 0 0 3px rgba(99,102,241,0.2), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
   .mines-grid {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
-    margin-top: 14px;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px;
+    margin-top: 16px;
   }
   .mine-cell {
-    aspect-ratio: 1; background: linear-gradient(160deg, #1b2030, #11141d);
-    border-radius: 16px; display: flex; align-items: center; justify-content: center;
-    font-size: 26px; cursor: pointer;
-    border: 1px solid rgba(255,255,255,0.08);
-    transition: all 0.15s;
+    aspect-ratio: 1;
+    background: linear-gradient(160deg, #1d2232 0%, #11141d 100%);
+    border-radius: 18px; display: flex; align-items: center; justify-content: center;
+    font-size: 28px; cursor: pointer;
+    border: 1px solid rgba(255,255,255,0.09);
+    transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
     user-select: none;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.05);
   }
-  .mine-cell:active:not(.opened):not(.bomb):not(.disabled) { transform: scale(0.93); }
+  .mine-cell:active:not(.opened):not(.bomb):not(.disabled) {
+    transform: scale(0.9);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+  }
   .mine-cell.opened {
-    background: linear-gradient(160deg, #064e3b, #022c22);
+    background: linear-gradient(160deg, #064e3b 0%, #022c22 100%);
     border-color: #10b981;
-    animation: pop 0.2s ease;
-    box-shadow: 0 0 18px rgba(16,185,129,0.3);
+    animation: pop 0.25s ease;
+    box-shadow: 0 0 24px rgba(16,185,129,0.4), inset 0 1px 0 rgba(255,255,255,0.15);
   }
   .mine-cell.bomb {
-    background: linear-gradient(160deg, #7f1d1d, #450a0a);
+    background: linear-gradient(160deg, #7f1d1d 0%, #450a0a 100%);
     border-color: #ef4444;
-    animation: shake 0.3s ease;
+    animation: shake 0.35s ease;
+    box-shadow: 0 0 24px rgba(239,68,68,0.5);
   }
-  .mine-cell.disabled { pointer-events: none; opacity: 0.9; }
-  @keyframes pop { 0% { transform: scale(0.8); } 100% { transform: scale(1); } }
-  @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  .mine-cell.disabled { pointer-events: none; opacity: 0.92; }
+  @keyframes pop { 0% { transform: scale(0.75); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-5px); }
+    75% { transform: translateX(5px); }
+  }
   .mines-info {
-    margin-top: 14px; padding: 14px 16px; background: #141822;
-    border-radius: 16px; display: flex; justify-content: space-between;
-    font-size: 13px; border: 1px solid rgba(255,255,255,0.07); gap: 8px;
+    margin-top: 16px; padding: 16px 18px;
+    background: linear-gradient(135deg, #161a26, #0e1118);
+    border-radius: 18px; display: flex; justify-content: space-between;
+    font-size: 13px; border: 1px solid rgba(255,255,255,0.08); gap: 10px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.3);
   }
   .mines-info > div { text-align: center; flex: 1; }
-  .mines-info .val { font-weight: 900; color: #fbbf24; display: block; margin-top: 2px; font-size: 16px; }
+  .mines-info .val { font-weight: 900; color: #fbbf24; display: block; margin-top: 3px; font-size: 17px; }
 
   /* АПГРЕЙДЕР */
-  .upg-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .upg-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-bottom: 14px; }
   .upg-preset {
-    background: #141822; border: 1px solid rgba(255,255,255,0.08);
-    padding: 11px 6px; border-radius: 13px; color: #cbd5e1;
-    font-size: 13px; font-weight: 800; cursor: pointer; transition: all 0.2s;
+    background: linear-gradient(135deg, #161a26, #0e1118);
+    border: 1px solid rgba(255,255,255,0.09);
+    padding: 12px 6px; border-radius: 14px; color: #cbd5e1;
+    font-size: 13px; font-weight: 800; cursor: pointer;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
   }
   .upg-preset.active {
-    background: linear-gradient(135deg, #6366f1, #a855f7);
+    background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
     color: #fff; border-color: transparent;
-    box-shadow: 0 4px 18px rgba(139,92,246,0.45);
+    box-shadow: 0 6px 22px rgba(139,92,246,0.5), inset 0 1px 0 rgba(255,255,255,0.2);
+    transform: translateY(-1px);
   }
-  .upg-info { display: flex; justify-content: space-between; padding: 4px 0 14px; font-size: 14px; color: #8b93a7; font-weight: 700; }
+  .upg-info {
+    display: flex; justify-content: space-between; padding: 6px 0 16px;
+    font-size: 14px; color: #8b93a7; font-weight: 700;
+  }
   .upg-info .val { color: #fbbf24; font-weight: 900; }
 
-  .upg-wheel-wrap { position: relative; width: 270px; height: 270px; margin: 18px auto; }
+  .upg-wheel-wrap {
+    position: relative; width: 280px; height: 280px; margin: 20px auto;
+  }
   .upg-wheel {
     width: 100%; height: 100%; border-radius: 50%;
     background: conic-gradient(#ef4444 0deg var(--win-deg, 180deg), #1c202b var(--win-deg, 180deg) 360deg);
     position: relative;
-    box-shadow: 0 14px 50px rgba(0,0,0,0.6), inset 0 0 0 2px rgba(255,255,255,0.08);
+    box-shadow:
+      0 16px 60px rgba(0,0,0,0.7),
+      inset 0 0 0 2px rgba(255,255,255,0.1),
+      0 0 40px rgba(239,68,68,0.2);
   }
   .upg-wheel::after {
-    content: ''; position: absolute; inset: 16px;
-    background: radial-gradient(circle, #1a1e2a, #0f1219);
+    content: ''; position: absolute; inset: 18px;
+    background: radial-gradient(circle, #1a1e2a 0%, #0c0f17 100%);
     border-radius: 50%;
-    box-shadow: inset 0 4px 24px rgba(0,0,0,0.7);
+    box-shadow: inset 0 4px 30px rgba(0,0,0,0.8), inset 0 0 0 1px rgba(255,255,255,0.05);
   }
   .upg-center {
     position: absolute; inset: 0; display: flex; flex-direction: column;
     align-items: center; justify-content: center; z-index: 4; pointer-events: none;
   }
-  .upg-center .big { font-size: 32px; font-weight: 900; color: #fff; }
-  .upg-center .sub { font-size: 13px; color: #8b93a7; font-weight: 700; margin-top: 2px; }
+  .upg-center .big {
+    font-size: 34px; font-weight: 900; color: #fff;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.6);
+  }
+  .upg-center .sub {
+    font-size: 13px; color: #8b93a7; font-weight: 700;
+    margin-top: 3px; letter-spacing: 0.3px;
+  }
   .upg-arrow-wrap {
     position: absolute; inset: 0; z-index: 6; pointer-events: none;
     will-change: transform;
   }
   .upg-arrow {
-    position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
-    width: 0; height: 0; border-left: 15px solid transparent;
-    border-right: 15px solid transparent; border-top: 30px solid #fbbf24;
-    filter: drop-shadow(0 0 10px rgba(251,191,36,0.85));
+    position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0; border-left: 16px solid transparent;
+    border-right: 16px solid transparent; border-top: 32px solid #fbbf24;
+    filter: drop-shadow(0 0 14px rgba(251,191,36,0.95));
   }
   .upg-arrow::after {
-    content: ''; position: absolute; top: -36px; left: 50%;
-    transform: translateX(-50%); width: 7px; height: 7px;
-    background: #fbbf24; border-radius: 50%; box-shadow: 0 0 12px #fbbf24;
+    content: ''; position: absolute; top: -38px; left: 50%;
+    transform: translateX(-50%); width: 8px; height: 8px;
+    background: #fbbf24; border-radius: 50%;
+    box-shadow: 0 0 16px #fbbf24, 0 0 30px rgba(251,191,36,0.6);
   }
 
   /* КНОПКИ */
   .btn {
-    width: 100%; padding: 17px; border-radius: 16px; border: none;
+    width: 100%; padding: 18px; border-radius: 18px; border: none;
     font-size: 16px; font-weight: 900; cursor: pointer;
-    background: linear-gradient(135deg, #6366f1, #a855f7);
-    color: #fff; margin-top: 12px;
-    transition: all 0.2s;
-    box-shadow: 0 8px 24px rgba(99,102,241,0.4);
-    letter-spacing: 0.4px;
+    background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
+    color: #fff; margin-top: 14px;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 10px 28px rgba(99,102,241,0.45), inset 0 1px 0 rgba(255,255,255,0.2);
+    letter-spacing: 0.5px;
   }
-  .btn:active { transform: scale(0.97); }
-  .btn.green { background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 8px 24px rgba(16,185,129,0.4); }
-  .btn.red { background: linear-gradient(135deg, #ef4444, #dc2626); box-shadow: 0 8px 24px rgba(239,68,68,0.4); }
-  .btn.dark { background: #1a1f2c; color: #8b93a7; box-shadow: none; border: 1px solid rgba(255,255,255,0.08); }
-  .btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+  .btn:active { transform: scale(0.96); box-shadow: 0 4px 14px rgba(99,102,241,0.4); }
+  .btn.green {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    box-shadow: 0 10px 28px rgba(16,185,129,0.45), inset 0 1px 0 rgba(255,255,255,0.2);
+  }
+  .btn.red {
+    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    box-shadow: 0 10px 28px rgba(239,68,68,0.45), inset 0 1px 0 rgba(255,255,255,0.2);
+  }
+  .btn.dark {
+    background: linear-gradient(135deg, #1a1f2e, #0e1118);
+    color: #8b93a7; box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+    border: 1px solid rgba(255,255,255,0.09);
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; transform: none; }
 
   .toast {
-    position: fixed; bottom: 110px; left: 50%; transform: translateX(-50%) translateY(20px);
-    background: rgba(20,24,34,0.97); color: #fff; padding: 14px 26px;
-    border-radius: 16px; font-size: 14px; font-weight: 800;
-    z-index: 200; opacity: 0; transition: all 0.3s;
-    border: 1px solid rgba(255,255,255,0.14);
-    box-shadow: 0 12px 34px rgba(0,0,0,0.55);
-    backdrop-filter: blur(10px);
+    position: fixed; bottom: 120px; left: 50%;
+    transform: translateX(-50%) translateY(24px);
+    background: linear-gradient(135deg, rgba(24,28,40,0.98), rgba(14,17,24,0.98));
+    color: #fff; padding: 15px 28px;
+    border-radius: 18px; font-size: 14px; font-weight: 800;
+    z-index: 200; opacity: 0; transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    border: 1px solid rgba(255,255,255,0.15);
+    box-shadow: 0 14px 40px rgba(0,0,0,0.65);
+    backdrop-filter: blur(12px);
     max-width: 90%; text-align: center;
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -359,7 +443,7 @@
 
 <div class="toast" id="toast"></div>
 
-<!-- === КОНЕЦ ЧАСТИ 1 === -->
+<!-- === КОНЕЦ HTML 1 === -->
  <script>
 const tg = window.Telegram.WebApp;
 tg.ready();
@@ -372,19 +456,17 @@ let currentCase = null;
 
 // Минёр
 let minesActive = false;
-let minesField = [];
 let minesOpened = [];
 let minesBet = 0;
 let minesCount = 0;
 let minesMultiplier = 1;
-let minesBusy = false;
 
 // Апгрейдер
 let upgSpinning = false;
 let upgLastAngle = 0;
 
 const API = window.location.origin;
-const MAX_UPG_CHANCE = 80; // максимум 80%
+const MAX_UPG_CHANCE = 80;
 
 async function api(path, body) {
   const res = await fetch(API + path, {
@@ -399,7 +481,7 @@ function toast(text) {
   const t = document.getElementById('toast');
   t.textContent = text;
   t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2200);
+  setTimeout(() => t.classList.remove('show'), 2400);
 }
 
 function updateBalance() {
@@ -470,19 +552,23 @@ document.getElementById('modal-close').onclick = () => {
   document.getElementById('case-modal').classList.remove('show');
 };
 
-function buildRouletteItems(c, winner, count = 50) {
+function buildRouletteItems(c, winner, count = 60) {
   const dropsList = c.drops.map(d => d.win);
+  const maxDrop = Math.max(...dropsList);
   const items = [];
   for (let i = 0; i < count; i++) {
     if (i === Math.floor(count / 2)) {
       items.push(winner);
+      continue;
+    }
+    const r = Math.random();
+    if (r < 0.05 && maxDrop > 0) {
+      items.push(maxDrop);
+    } else if (r < 0.20) {
+      items.push(0);
     } else {
-      // чуть реже нули, чтобы лента выглядела приятнее
-      let val = dropsList[Math.floor(Math.random() * dropsList.length)];
-      if (val === 0 && Math.random() < 0.4) {
-        val = dropsList[Math.floor(Math.random() * dropsList.length)];
-      }
-      items.push(val);
+      const nonZero = dropsList.filter(v => v > 0);
+      items.push(nonZero.length ? nonZero[Math.floor(Math.random() * nonZero.length)] : 0);
     }
   }
   return items;
@@ -512,10 +598,16 @@ document.getElementById('modal-buy').onclick = async () => {
     track.style.transition = 'none';
     track.style.transform = 'translateX(0px)';
 
-    const itemWidth = 100 + 10; // 100px + gap 10px
+    const itemWidth = 104 + 10;
     items.forEach((val) => {
       const item = document.createElement('div');
       item.className = 'roulette-item';
+      if (val >= 10) {
+        item.style.borderColor = '#a855f7';
+        item.style.boxShadow = '0 0 18px rgba(168,85,247,0.4)';
+      } else if (val >= 5) {
+        item.style.borderColor = '#6366f1';
+      }
       item.innerHTML = `
         <div class="item-icon">${val === 0 ? '💨' : '🎁'}</div>
         <div class="item-val">${val} GRAM</div>
@@ -526,7 +618,7 @@ document.getElementById('modal-buy').onclick = async () => {
     const centerIndex = Math.floor(items.length / 2);
     const wrapWidth = wrap.clientWidth;
     const targetOffset = centerIndex * itemWidth + itemWidth / 2 - wrapWidth / 2;
-    const jitter = (Math.random() - 0.5) * (itemWidth * 0.55);
+    const jitter = (Math.random() - 0.5) * (itemWidth * 0.5);
     const finalOffset = targetOffset + jitter;
 
     requestAnimationFrame(() => {
@@ -562,35 +654,42 @@ const MINES_TABLE = {
 function getMinesMult(mines, openedCount) {
   const arr = MINES_TABLE[mines] || MINES_TABLE[3];
   if (openedCount <= 0) return 1.0;
-  const idx = Math.min(openedCount - 1, arr.length - 1);
-  return arr[idx];
+  return arr[Math.min(openedCount - 1, arr.length - 1)];
 }
 
-document.getElementById('mines-start').onclick = () => {
+document.getElementById('mines-start').onclick = async () => {
   const bet = parseFloat(document.getElementById('mines-bet').value);
   const cnt = parseInt(document.getElementById('mines-count').value);
   if (isNaN(bet) || bet < 0.5) { toast('Минимальная ставка 0.5'); return; }
   if (bet > balance) { toast('Недостаточно GRAM'); return; }
   if (minesActive) return;
 
-  minesBet = bet;
-  minesCount = cnt;
-  minesActive = true;
-  minesOpened = [];
-  minesMultiplier = 1;
+  const btn = document.getElementById('mines-start');
+  btn.disabled = true;
 
-  minesField = Array(16).fill(false);
-  const indices = [...Array(16).keys()];
-  indices.sort(() => Math.random() - 0.5);
-  for (let i = 0; i < cnt; i++) minesField[indices[i]] = true;
+  try {
+    const res = await api('/api/mines/start', { bet, mines: cnt });
+    if (res.error) { toast(res.error); btn.disabled = false; return; }
 
-  renderMinesGrid();
-  document.getElementById('mines-info').style.display = 'flex';
-  document.getElementById('mines-cashout').style.display = 'block';
-  document.getElementById('mines-opened').textContent = '0';
-  document.getElementById('mines-mult').textContent = '1.00x';
-  document.getElementById('mines-win').textContent = '0.00';
-  document.getElementById('mines-start').disabled = true;
+    balance = res.balance;
+    updateBalance();
+
+    minesBet = bet;
+    minesCount = cnt;
+    minesActive = true;
+    minesOpened = [];
+    minesMultiplier = 1;
+
+    renderMinesGrid();
+    document.getElementById('mines-info').style.display = 'flex';
+    document.getElementById('mines-cashout').style.display = 'block';
+    document.getElementById('mines-opened').textContent = '0';
+    document.getElementById('mines-mult').textContent = '1.00x';
+    document.getElementById('mines-win').textContent = '0.00';
+  } catch (e) {
+    toast('Ошибка сервера');
+    btn.disabled = false;
+  }
 };
 
 function renderMinesGrid() {
@@ -605,24 +704,31 @@ function renderMinesGrid() {
   }
 }
 
-function openMineCell(i, cell) {
+async function openMineCell(i, cell) {
   if (!minesActive || cell.classList.contains('opened') || cell.classList.contains('bomb')) return;
 
-  if (minesField[i]) {
-    cell.classList.add('bomb');
-    cell.textContent = '💣';
-    endMines(false);
-    return;
+  try {
+    const res = await api('/api/mines/step', { cell: i });
+    if (res.error) { toast(res.error); return; }
+
+    if (res.bomb) {
+      cell.classList.add('bomb');
+      cell.textContent = '💣';
+      endMines(false);
+      return;
+    }
+
+    cell.classList.add('opened');
+    cell.textContent = '💎';
+    minesOpened.push(i);
+
+    minesMultiplier = getMinesMult(minesCount, minesOpened.length);
+    document.getElementById('mines-opened').textContent = minesOpened.length;
+    document.getElementById('mines-mult').textContent = minesMultiplier.toFixed(2) + 'x';
+    document.getElementById('mines-win').textContent = (minesBet * minesMultiplier).toFixed(2);
+  } catch (e) {
+    toast('Ошибка');
   }
-
-  cell.classList.add('opened');
-  cell.textContent = '💎';
-  minesOpened.push(i);
-
-  minesMultiplier = getMinesMult(minesCount, minesOpened.length);
-  document.getElementById('mines-opened').textContent = minesOpened.length;
-  document.getElementById('mines-mult').textContent = minesMultiplier.toFixed(2) + 'x';
-  document.getElementById('mines-win').textContent = (minesBet * minesMultiplier).toFixed(2);
 }
 
 function endMines(win) {
@@ -643,10 +749,23 @@ function endMines(win) {
   }
 }
 
-document.getElementById('mines-cashout').onclick = () => {
+document.getElementById('mines-cashout').onclick = async () => {
   if (!minesActive) return;
   if (minesOpened.length === 0) { toast('Откройте хотя бы одну клетку'); return; }
-  endMines(true);
+
+  try {
+    const res = await api('/api/mines/cashout', {});
+    if (res.error) { toast(res.error); return; }
+    balance = res.balance;
+    updateBalance();
+    minesActive = false;
+    document.querySelectorAll('.mine-cell').forEach(c => c.classList.add('disabled'));
+    document.getElementById('mines-cashout').style.display = 'none';
+    document.getElementById('mines-start').disabled = false;
+    toast(`💰 Забрано: ${res.win.toFixed(2)} GRAM`);
+  } catch (e) {
+    toast('Ошибка');
+  }
 };
 
 // ---------- АПГРЕЙДЕР ----------
@@ -685,7 +804,7 @@ function updateUpgDisplay() {
 document.getElementById('upg-bet').oninput = updateUpgDisplay;
 document.getElementById('upg-win').oninput = updateUpgDisplay;
 
-document.getElementById('upg-spin').onclick = () => {
+document.getElementById('upg-spin').onclick = async () => {
   if (upgSpinning) return;
   const bet = parseFloat(document.getElementById('upg-bet').value) || 0;
   const win = parseFloat(document.getElementById('upg-win').value) || 0;
@@ -700,10 +819,6 @@ document.getElementById('upg-spin').onclick = () => {
     return;
   }
 
-  // Скрытый дом-эдж: реальный шанс на 12% ниже отображаемого
-  const realChance = Math.min(MAX_UPG_CHANCE, rawChance * 0.88);
-  const winDeg = rawChance / 100 * 360;
-
   upgSpinning = true;
   document.getElementById('upg-spin').disabled = true;
   const arrowWrap = document.getElementById('upg-arrow-wrap');
@@ -712,59 +827,74 @@ document.getElementById('upg-spin').onclick = () => {
   centerIcon.textContent = '⏳';
   centerSub.textContent = 'Крутится...';
 
-  const roll = Math.random() * 100;
-  const isWin = roll < realChance;
-
-  let finalAngle;
-  if (isWin) {
-    finalAngle = Math.random() * (winDeg * 0.85);
-  } else {
-    // «Почти победа» — иногда останавливается на 3-5% дальше победного сектора
-    if (Math.random() < 0.15) {
-      finalAngle = winDeg + (3 + Math.random() * 2) / 100 * 360;
-      if (finalAngle > 359) finalAngle = 359;
-    } else {
-      finalAngle = winDeg + Math.random() * (360 - winDeg);
-    }
-  }
-
-  const spins = 6 + Math.floor(Math.random() * 3);
-  const baseAngle = upgLastAngle - (upgLastAngle % 360);
-  const totalAngle = baseAngle + spins * 360 + finalAngle;
-  upgLastAngle = totalAngle;
-
-  arrowWrap.style.transition = 'none';
-  arrowWrap.style.transform = `rotate(${baseAngle}deg)`;
-
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      arrowWrap.style.transition = 'transform 6.5s cubic-bezier(0.12, 0.82, 0.2, 1)';
-      arrowWrap.style.transform = `rotate(${totalAngle}deg)`;
-    });
-  });
-
-  setTimeout(() => {
-    if (isWin) {
-      balance = balance - bet + win;
-      updateBalance();
-      centerIcon.textContent = '✅';
-      centerSub.textContent = `+${(win - bet).toFixed(2)} GRAM`;
-      toast(`🎉 Победа! +${(win - bet).toFixed(2)} GRAM`);
-    } else {
-      balance -= bet;
-      updateBalance();
-      centerIcon.textContent = '❌';
-      centerSub.textContent = `-${bet.toFixed(2)} GRAM`;
-      toast(`😔 Поражение. -${bet.toFixed(2)} GRAM`);
-    }
-    upgSpinning = false;
-    document.getElementById('upg-spin').disabled = false;
-
-    setTimeout(() => {
+  try {
+    const res = await api('/api/upgrade/spin', { bet, win });
+    if (res.error) {
+      toast(res.error);
+      upgSpinning = false;
+      document.getElementById('upg-spin').disabled = false;
       centerIcon.textContent = '🎡';
       centerSub.textContent = 'Готов';
-    }, 1800);
-  }, 6700);
+      return;
+    }
+
+    const isWin = res.win;
+    balance = res.balance;
+    updateBalance();
+
+    const winDeg = Math.min(rawChance, MAX_UPG_CHANCE) / 100 * 360;
+    let finalAngle;
+    if (isWin) {
+      finalAngle = Math.random() * (winDeg * 0.85);
+    } else {
+      if (Math.random() < 0.15) {
+        finalAngle = winDeg + (3 + Math.random() * 2) / 100 * 360;
+        if (finalAngle > 359) finalAngle = 359;
+      } else {
+        finalAngle = winDeg + Math.random() * (360 - winDeg);
+      }
+    }
+
+    const spins = 6 + Math.floor(Math.random() * 3);
+    const baseAngle = upgLastAngle - (upgLastAngle % 360);
+    const totalAngle = baseAngle + spins * 360 + finalAngle;
+    upgLastAngle = totalAngle;
+
+    arrowWrap.style.transition = 'none';
+    arrowWrap.style.transform = `rotate(${baseAngle}deg)`;
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        arrowWrap.style.transition = 'transform 6.5s cubic-bezier(0.12, 0.82, 0.2, 1)';
+        arrowWrap.style.transform = `rotate(${totalAngle}deg)`;
+      });
+    });
+
+    setTimeout(() => {
+      if (isWin) {
+        centerIcon.textContent = '✅';
+        centerSub.textContent = `+${(win - bet).toFixed(2)} GRAM`;
+        toast(`🎉 Победа! +${(win - bet).toFixed(2)} GRAM`);
+      } else {
+        centerIcon.textContent = '❌';
+        centerSub.textContent = `-${bet.toFixed(2)} GRAM`;
+        toast(`😔 Поражение. -${bet.toFixed(2)} GRAM`);
+      }
+      upgSpinning = false;
+      document.getElementById('upg-spin').disabled = false;
+      setTimeout(() => {
+        centerIcon.textContent = '🎡';
+        centerSub.textContent = 'Готов';
+      }, 1800);
+    }, 6700);
+
+  } catch (e) {
+    toast('Ошибка сервера');
+    upgSpinning = false;
+    document.getElementById('upg-spin').disabled = false;
+    centerIcon.textContent = '🎡';
+    centerSub.textContent = 'Готов';
+  }
 };
 
 // ---------- ВКЛАДКИ ----------
@@ -782,65 +912,5 @@ loadMe();
 loadCases();
 updateUpgDisplay();
 </script>
-
-<!-- === КОНЕЦ ЧАСТИ 2 === -->
- <script>
-// ============================================================
-// ЧАСТЬ 3 — ДОПОЛНИТЕЛЬНАЯ ЛОГИКА КЕЙСОВ (КРУПНЫЕ ПРИЗЫ)
-// ============================================================
-
-(function() {
-  // Переопределяем сборку ленты: добавляем "крупные" призы с шансом ~5%
-  // и делаем так, чтобы 0 выпадал реже в визуальной ленте.
-  const origBuild = window.buildRouletteItems;
-  window.buildRouletteItems = function(c, winner, count = 50) {
-    const dropsList = c.drops.map(d => d.win);
-    const maxDrop = Math.max(...dropsList);
-    const items = [];
-
-    for (let i = 0; i < count; i++) {
-      if (i === Math.floor(count / 2)) {
-        items.push(winner);
-        continue;
-      }
-      // Визуально: 5% — крупный приз, 15% — 0, остальное — обычные
-      const r = Math.random();
-      if (r < 0.05 && maxDrop > 0) {
-        items.push(maxDrop);
-      } else if (r < 0.20) {
-        items.push(0);
-      } else {
-        const nonZero = dropsList.filter(v => v > 0);
-        if (nonZero.length === 0) {
-          items.push(0);
-        } else {
-          items.push(nonZero[Math.floor(Math.random() * nonZero.length)]);
-        }
-      }
-    }
-    return items;
-  };
-
-  // Подсвечиваем крупные призы в ленте (добавляем класс)
-  const origAppend = Element.prototype.appendChild;
-  Element.prototype.appendChild = function(child) {
-    if (child && child.classList && child.classList.contains('roulette-item')) {
-      const valEl = child.querySelector('.item-val');
-      if (valEl) {
-        const val = parseFloat(valEl.textContent);
-        if (val >= 10) {
-          child.style.borderColor = '#a855f7';
-          child.style.boxShadow = '0 0 18px rgba(168,85,247,0.5)';
-        } else if (val >= 5) {
-          child.style.borderColor = '#6366f1';
-        }
-      }
-    }
-    return origAppend.call(this, child);
-  };
-})();
-</script>
-
 </body>
 </html>
- 
