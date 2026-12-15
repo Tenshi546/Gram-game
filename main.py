@@ -1375,3 +1375,168 @@ async def api_case_open(request: Request):
     return {"win": win, "balance": balance_of(uid), "case": c["name"]}
 
 # === КОНЕЦ ЧАСТИ 5 ===
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+import pathlib
+
+WEBAPP_DIR = pathlib.Path(__file__).parent / "webapp"
+if WEBAPP_DIR.exists():
+    app.mount("/webapp", StaticFiles(directory=str(WEBAPP_DIR), html=True), name="webapp")
+
+@app.get("/")
+async def root():
+    if (WEBAPP_DIR / "index.html").exists():
+        return FileResponse(str(WEBAPP_DIR / "index.html"))
+    return {"ok": True, "service": "GRAMM Mini App API"}
+
+@app.post("/api/me")
+async def api_me(request: Request):
+    data = await request.json()
+    uid = verify_init_data(data.get("initData", ""))
+    if not uid:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    ensure_user(uid, "", "")
+    return {"balance": balance_of(uid)}
+
+@app.get("/api/cases")
+async def api_cases():
+    out = []
+    for c in CASES:
+        out.append({
+            "id": c["id"], "name": c["name"], "price": c["price"],
+            "emoji": c["emoji"], "color": c["color"],
+            "drops": [{"win": w} for _, w in c["drops"]],
+        })
+    return {"cases": out}
+
+@app.post("/api/cases/open")
+async def api_case_open(request: Request):
+    data = await request.json()
+    uid = verify_init_data(data.get("initData", ""))
+    if not uid:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    cid = data.get("case_id")
+    c = case_by_id(cid)
+    if not c:
+        return JSONResponse({"error": "case not found"}, status_code=404)
+    if balance_of(uid) < c["price"]:
+        return JSONResponse({"error": "not enough balance"}, status_code=400)
+    add_balance(uid, -c["price"])
+    _, win = case_open(cid)
+    add_balance(uid, win)
+    return {"win": win, "balance": balance_of(uid), "case": c["name"]}
+
+@app.post("/api/mines/start")
+async def api_mines_start(request: Request):
+    data = await request.json()
+    uid = verify_init_data(data.get("initData", ""))
+    if not uid:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    bet = float(data.get("bet", 0))
+    mines = int(data.get("mines", 0))
+    if bet < 0.5 or bet > 250:
+        return JSONResponse({"error": "bad bet"}, status_code=400)
+    if mines < 3 or mines > 8:
+        return JSONResponse({"error": "bad mines"}, status_code=400)
+    if balance_of(uid) < bet:
+        return JSONResponse({"error": "not enough balance"}, status_code=400)
+    add_balance(uid, -bet)
+    field = mines_new_field(mines)
+    with db() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO mines_sessions(user_id,bet,mines,field,opened,active,created_at) VALUES(?,?,?,?,?,?,?)",
+            (uid, bet, mines, json.dumps(sorted(field)), "[]", 1, now_iso()),
+        )
+    return {"ok": True, "balance": balance_of(uid), "mines": mines, "bet": bet}
+
+@app.post("/api/mines/step")
+async def api_mines_step(request: Request):
+    data = await request.json()
+    uid = verify_init_data(data.get("initData", ""))
+    if not uid:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    cell = int(data.get("cell", -1))
+    with db() as conn:
+        row = conn.execute("SELECT * FROM mines_sessions WHERE user_id=?", (uid,)).fetchone()
+    if not row or not row["active"]:
+        return JSONResponse({"error": "no active game"}, status_code=400)
+    field = set(json.loads(row["field"]))
+    opened = json.loads(row["opened"])
+    if cell in opened:
+        return JSONResponse({"error": "already opened"}, status_code=400)
+    if cell in field:
+        with db() as conn:
+            conn.execute("UPDATE mines_sessions SET active=0 WHERE user_id=?", (uid,))
+        return {"bomb": True, "balance": balance_of(uid)}
+    opened.append(cell)
+    safe = 16 - row["mines"]
+    mult = 1.0
+    for i in range(len(opened)):
+        mult *= (safe - i) / (16 - i - 1) if 16 - i - 1 > 0 else 1.0
+    mult = round(mult * (1 - HOUSE_EDGE), 4)
+    with db() as conn:
+        conn.execute("UPDATE mines_sessions SET opened=? WHERE user_id=?", (json.dumps(opened), uid))
+    return {"bomb": False, "multiplier": mult, "win": round(row["bet"] * mult, 2)}
+
+@app.post("/api/mines/cashout")
+async def api_mines_cashout(request: Request):
+    data = await request.json()
+    uid = verify_init_data(data.get("initData", ""))
+    if not uid:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    with db() as conn:
+        row = conn.execute("SELECT * FROM mines_sessions WHERE user_id=?", (uid,)).fetchone()
+    if not row or not row["active"]:
+        return JSONResponse({"error": "no active game"}, status_code=400)
+    opened = json.loads(row["opened"])
+    if not opened:
+        return JSONResponse({"error": "no opened cells"}, status_code=400)
+    safe = 16 - row["mines"]
+    mult = 1.0
+    for i in range(len(opened)):
+        mult *= (safe - i) / (16 - i - 1) if 16 - i - 1 > 0 else 1.0
+    mult = round(mult * (1 - HOUSE_EDGE), 4)
+    win = round(row["bet"] * mult, 2)
+    add_balance(uid, win)
+    with db() as conn:
+        conn.execute("UPDATE mines_sessions SET active=0 WHERE user_id=?", (uid,))
+    return {"ok": True, "win": win, "balance": balance_of(uid)}
+
+@app.post("/api/upgrade/spin")
+async def api_upgrade_spin(request: Request):
+    data = await request.json()
+    uid = verify_init_data(data.get("initData", ""))
+    if not uid:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    bet = float(data.get("bet", 0))
+    win = float(data.get("win", 0))
+    if bet < 0.5 or bet > 250:
+        return JSONResponse({"error": "bad bet"}, status_code=400)
+    if win <= bet:
+        return JSONResponse({"error": "win <= bet"}, status_code=400)
+    if balance_of(uid) < bet:
+        return JSONResponse({"error": "not enough balance"}, status_code=400)
+    chance = max(0.0, min(1.0, (bet / win) * (1 - HOUSE_EDGE)))
+    roll = random.random()
+    is_win = roll < chance
+    if is_win:
+        add_balance(uid, win - bet)
+    else:
+        add_balance(uid, -bet)
+    return {"win": is_win, "chance": round(chance * 100, 2), "balance": balance_of(uid)}
+
+async def run_api():
+    config = uvicorn.Config(app, host="0.0.0.0", port=PORT, log_level="info")
+    server = uvicorn.Server(config)
+    await server.serve()
+
+async def main():
+    if not BOT_TOKEN or not MAIN_ADMIN_ID:
+        raise SystemExit("Заполните CLIENT_BOT_TOKEN и ADMIN_ID в Railway Variables.")
+    init_db()
+    log.info("База данных инициализирована. Запуск бота и API...")
+    asyncio.create_task(expiry_worker())
+    await asyncio.gather(dp.start_polling(bot), run_api())
+
+if __name__ == "__main__":
+    asyncio.run(main())
