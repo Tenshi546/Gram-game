@@ -40,7 +40,7 @@ MAX_FAILED = 3
 LOCK_HOURS = 24
 
 DB_PATH = "gramm.db"
-MIN_GRAM = 0.05
+MIN_GRAM = 0.5
 MIN_BET = 0.05
 MAX_GRAM = 250.0
 EXPIRY_MINUTES = 30
@@ -182,7 +182,7 @@ def parse_gram(text):
         v = float(text.replace(",", "."))
     except ValueError:
         return None, "format"
-    if v < MIN_BET or v > MAX_GRAM:
+    if v < MIN_GRAM or v > MAX_GRAM:
         return None, "range"
     if abs(round(v, 2) - v) > 1e-6:
         return None, "step"
