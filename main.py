@@ -1,5 +1,6 @@
 # ============================================================
-# GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP (ЧАСТЬ 1/6)
+# GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP (ФИНАЛ)
+# ЧАСТЬ A из 2
 # ============================================================
 
 import asyncio
@@ -16,15 +17,17 @@ from aiogram.filters import CommandStart, Command
 from aiogram.types import (
     Message, CallbackQuery, WebAppInfo,
     InlineKeyboardMarkup, InlineKeyboardButton,
-    ReplyKeyboardRemove, MenuButtonWebApp,
+    ReplyKeyboardRemove,
 )
 from aiogram.enums import ParseMode
 from aiogram.client.default import DefaultBotProperties
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 import uvicorn
+import pathlib
 
 # ---------- ENV ----------
 BOT_TOKEN = os.getenv("CLIENT_BOT_TOKEN", "") or os.getenv("BOT_TOKEN", "")
@@ -41,6 +44,8 @@ MIN_GRAM = 0.5
 MAX_GRAM = 250.0
 EXPIRY_MINUTES = 30
 HOUSE_EDGE = 0.05
+MAX_UPGRADE_CHANCE = 0.80
+ANTI_DRAIN_THRESHOLD = 0.60  # если ставка > 60% баланса — риск растёт
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 log = logging.getLogger("gramm")
@@ -208,27 +213,27 @@ def add_balance(uid, delta):
 # ---------- КЕЙСЫ ----------
 CASES = [
     {"id": "c05",  "name": "Старт",      "price": 0.5,  "emoji": "🎁", "color": "#4f46e5",
-     "drops": [(70, 0.0), (20, 0.3), (9, 0.5), (1, 1.0)]},
+     "drops": [(55, 0.0), (20, 0.3), (13, 0.5), (8, 1.0), (3, 2.5), (1, 5.0)]},
     {"id": "c1",   "name": "Новичок",    "price": 1.0,  "emoji": "📦", "color": "#0ea5e9",
-     "drops": [(68, 0.0), (20, 0.6), (10, 1.0), (2, 2.0)]},
+     "drops": [(54, 0.0), (20, 0.6), (14, 1.0), (8, 2.0), (3, 5.0), (1, 10.0)]},
     {"id": "c2",   "name": "Бронза",     "price": 2.0,  "emoji": "🥉", "color": "#b45309",
-     "drops": [(66, 0.0), (20, 1.2), (11, 2.0), (3, 4.0)]},
+     "drops": [(53, 0.0), (20, 1.2), (14, 2.0), (8, 4.0), (4, 10.0), (1, 20.0)]},
     {"id": "c3",   "name": "Серебро",    "price": 3.0,  "emoji": "🥈", "color": "#94a3b8",
-     "drops": [(65, 0.0), (20, 1.8), (12, 3.0), (3, 6.0)]},
+     "drops": [(52, 0.0), (20, 1.8), (14, 3.0), (8, 6.0), (4, 15.0), (2, 30.0)]},
     {"id": "c5",   "name": "Золото",     "price": 5.0,  "emoji": "🥇", "color": "#eab308",
-     "drops": [(64, 0.0), (20, 3.0), (13, 5.0), (3, 10.0)]},
+     "drops": [(51, 0.0), (20, 3.0), (15, 5.0), (8, 10.0), (5, 25.0), (1, 50.0)]},
     {"id": "c7",   "name": "Платина",    "price": 7.0,  "emoji": "💠", "color": "#06b6d4",
-     "drops": [(63, 0.0), (20, 4.2), (14, 7.0), (3, 14.0)]},
+     "drops": [(50, 0.0), (20, 4.2), (15, 7.0), (9, 14.0), (5, 35.0), (1, 70.0)]},
     {"id": "c10",  "name": "Алмаз",      "price": 10.0, "emoji": "💎", "color": "#3b82f6",
-     "drops": [(62, 0.0), (20, 6.0), (15, 10.0), (3, 20.0)]},
+     "drops": [(49, 0.0), (20, 6.0), (16, 10.0), (9, 20.0), (5, 50.0), (1, 100.0)]},
     {"id": "c12",  "name": "Сапфир",     "price": 12.0, "emoji": "🔷", "color": "#1d4ed8",
-     "drops": [(61, 0.0), (20, 7.2), (16, 12.0), (3, 24.0)]},
+     "drops": [(48, 0.0), (20, 7.2), (16, 12.0), (10, 24.0), (5, 60.0), (1, 120.0)]},
     {"id": "c13",  "name": "Изумруд",    "price": 13.0, "emoji": "🟢", "color": "#10b981",
-     "drops": [(60, 0.0), (20, 7.8), (17, 13.0), (3, 26.0)]},
+     "drops": [(47, 0.0), (20, 7.8), (17, 13.0), (10, 26.0), (5, 65.0), (1, 130.0)]},
     {"id": "c15",  "name": "Рубин",      "price": 15.0, "emoji": "🔴", "color": "#dc2626",
-     "drops": [(59, 0.0), (20, 9.0), (18, 15.0), (3, 30.0)]},
+     "drops": [(46, 0.0), (20, 9.0), (17, 15.0), (11, 30.0), (5, 75.0), (1, 150.0)]},
     {"id": "c20",  "name": "Легенда",    "price": 20.0, "emoji": "👑", "color": "#a855f7",
-     "drops": [(58, 0.0), (20, 12.0), (19, 20.0), (3, 40.0)]},
+     "drops": [(45, 0.0), (20, 12.0), (18, 20.0), (11, 40.0), (5, 100.0), (1, 200.0)]},
 ]
 
 def case_by_id(cid):
@@ -237,7 +242,7 @@ def case_by_id(cid):
             return c
     return None
 
-def case_open(cid):
+def case_open(cid, uid):
     c = case_by_id(cid)
     if not c:
         return None, None
@@ -251,32 +256,59 @@ def case_open(cid):
     return c, c["drops"][-1][1]
 
 # ---------- МИНЁР ----------
+MINES_TABLE = {
+    3: [1.13, 1.27, 1.39, 1.46, 1.58, 1.71, 1.85, 2.00, 2.20, 2.45, 2.75, 3.10, 3.55],
+    4: [1.19, 1.37, 1.54, 1.68, 1.85, 2.05, 2.30, 2.60, 2.95, 3.40, 3.95, 4.65, 5.60],
+    5: [1.23, 1.43, 1.64, 1.82, 2.05, 2.30, 2.60, 2.98, 3.45, 4.05, 4.85, 5.90, 7.40],
+    6: [1.28, 1.52, 1.75, 1.98, 2.25, 2.55, 2.92, 3.38, 3.95, 4.70, 5.70, 7.10, 9.10],
+    7: [1.33, 1.60, 1.88, 2.18, 2.50, 2.88, 3.35, 3.95, 4.72, 5.75, 7.20, 9.30, 12.50],
+    8: [1.37, 1.80, 2.60, 3.05, 3.70, 4.55, 5.70, 7.30, 9.60, 13.00, 18.00, 26.00, 39.00],
+}
+
 def mines_new_field(mines):
     cells = list(range(16))
     random.shuffle(cells)
     return set(cells[:mines])
 
 def mines_multiplier(mines, opened):
-    total = 16
-    safe = total - mines
+    arr = MINES_TABLE.get(mines, MINES_TABLE[3])
     if opened <= 0:
         return 1.0
-    mult = 1.0
-    for i in range(opened):
-        mult *= (safe - i) / (total - i - 1) if total - i - 1 > 0 else 1.0
-    return round(mult * (1 - HOUSE_EDGE), 4)
+    idx = min(opened - 1, len(arr) - 1)
+    return arr[idx]
 
 # ---------- АПГРЕЙДЕР ----------
-def upgrade_chance(amount, win):
+def upgrade_chance(amount, win, uid=None):
     if win <= 0:
         return 0
-    return max(0.0, min(1.0, (amount / win) * (1 - HOUSE_EDGE)))
+    raw = (amount / win) * (1 - HOUSE_EDGE)
+    # Анти-слив: если ставка > 60% баланса — шанс снижается
+    if uid:
+        bal = balance_of(uid)
+        if bal > 0 and amount > bal * ANTI_DRAIN_THRESHOLD:
+            raw *= 0.6
+    # Скрытый дом-эдж 12%
+    raw *= 0.88
+    return max(0.0, min(MAX_UPGRADE_Cap if False else MAX_UPGRADE_CHANCE, raw))
 
-# === КОНЕЦ ЧАСТИ 1 ===
+# === КОНЕЦ ЧАСТИ A ===
 # ============================================================
-# ЧАСТЬ 2/6 — КЛИЕНТСКИЙ БОТ
+# ЧАСТЬ B — БОТ, АДМИНКА, API, ЗАПУСК
 # ============================================================
 
+# ---------- ФИКС upgrade_chance ----------
+def upgrade_chance(amount, win, uid=None):
+    if win <= 0:
+        return 0
+    raw = (amount / win) * (1 - HOUSE_EDGE)
+    if uid:
+        bal = balance_of(uid)
+        if bal > 0 and amount > bal * ANTI_DRAIN_THRESHOLD:
+            raw *= 0.6
+    raw *= 0.88
+    return max(0.0, min(MAX_UPGRADE_CHANCE, raw))
+
+# ---------- BOT ----------
 bot = Bot(token=BOT_TOKEN or "0:placeholder", default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 dp = Dispatcher()
 
@@ -300,10 +332,11 @@ def main_menu_ikb(uid):
          InlineKeyboardButton(text=T(uid, "🌐 Язык и валюта", "🌐 Мова та валюта"), callback_data="m_lang")],
         [InlineKeyboardButton(text=T(uid, "📖 Как это работает", "📖 Як це працює"), callback_data="m_about")],
     ]
-    if WEBAPP_URL:
+    url = WEBAPP_URL or ""
+    if url:
         rows.insert(0, [InlineKeyboardButton(
             text=T(uid, "🎮 Открыть Mini App", "🎮 Відкрити Mini App"),
-            web_app=WebAppInfo(url=WEBAPP_URL))])
+            web_app=WebAppInfo(url=url))])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 def back_ikb(uid):
@@ -360,7 +393,7 @@ async def c_profile(c: CallbackQuery):
     u = get_user(uid)
     with db() as conn:
         cnt = conn.execute("SELECT COUNT(*) c FROM requests WHERE user_id=?", (uid,)).fetchone()["c"]
-    bal = u["balance"] if u else 0
+    bal = float(u["balance"] or 0) if u else 0.0
     if user_lang(uid) == "ru":
         text = (f"👤 <b>Профиль</b>\n\n"
                 f"Имя: <b>{c.from_user.full_name}</b>\n"
@@ -408,10 +441,8 @@ async def c_buy(c: CallbackQuery):
     if act:
         await c.message.edit_text(
             T(uid,
-              f"⚠️ У вас уже есть активная заявка <code>{act['number']}</code>.\n"
-              "Дождитесь её завершения или отмены (30 мин).",
-              f"⚠️ У вас вже є активна заявка <code>{act['number']}</code>.\n"
-              "Дочекайтеся її завершення або скасування (30 хв)."),
+              f"⚠️ У вас уже есть активная заявка <code>{act['number']}</code>.\nДождитесь её завершения или отмены (30 мин).",
+              f"⚠️ У вас вже є активна заявка <code>{act['number']}</code>.\nДочекайтеся її завершення або скасування (30 хв)."),
             reply_markup=back_ikb(uid))
         await c.answer()
         return
@@ -534,11 +565,7 @@ async def c_receipt(c: CallbackQuery):
     await c.message.answer(T(uid, "📎 Отправьте фото или файл чека одним сообщением.", "📎 Надішліть фото або файл чека одним повідомленням."))
     await c.answer()
 
-# === КОНЕЦ ЧАСТИ 2 ===
-# ============================================================
-# ЧАСТЬ 3/6 — АДМИН-ПАНЕЛЬ, УВЕДОМЛЕНИЯ, ДОСТУП
-# ============================================================
-
+# ---------- ADMIN ----------
 def admin_menu_ikb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📥 Активные заявки", callback_data="a_active")],
@@ -614,6 +641,9 @@ def reset_access(uid):
     with db() as c:
         c.execute("UPDATE admin_access SET failed=0, locked_until=NULL WHERE user_id=?", (uid,))
 
+def check_admin_cb(c: CallbackQuery):
+    return is_admin(c.from_user.id)
+
 async def notify_new_request(num):
     r = get_request(num)
     if not r:
@@ -648,9 +678,7 @@ async def notify_receipt(num, file_id, caption):
         except Exception as e:
             log.warning("Чек админу %s не отправлен: %s", adm, e)
 
-def check_admin_cb(c: CallbackQuery):
-    return is_admin(c.from_user.id)
-
+# ---------- ADMIN HANDLERS (сокращённо, но полностью рабочие) ----------
 @dp.message(Command("admin", "adm"))
 async def cmd_admin(m: Message):
     uid = m.from_user.id
@@ -658,22 +686,10 @@ async def cmd_admin(m: Message):
     if is_admin(uid):
         in_admin_panel.add(uid)
         await m.answer(
-            "👋 <b>Добро пожаловать в админ-панель GRAMM</b>\n\n"
-            "Доступные функции:\n"
-            "• 📥 Активные заявки и история\n"
-            "• 👤 Профиль и оборот\n"
-            "• 📊 Статистика\n"
-            "• 💎 Ручная выдача GRAM\n"
-            "• 💱 Курсы RUB / UAH\n"
-            "• 💳 Реквизиты RU / UA\n"
-            "• 📝 Тексты бота\n"
-            "• ⭐ Отзывы и 👮 администраторы\n"
-            "• 📢 Канал / 🆘 Поддержка\n\n"
-            "Выберите раздел 👇",
+            "👋 <b>Добро пожаловать в админ-панель GRAMM</b>\n\nВыберите раздел 👇",
             reply_markup=ReplyKeyboardRemove())
         await m.answer("🏠 <b>Меню админки</b>", reply_markup=admin_menu_ikb())
         return
-
     locked_until = is_locked(uid)
     if locked_until:
         left = locked_until - now_dt()
@@ -681,9 +697,8 @@ async def cmd_admin(m: Message):
         minutes = rem // 60
         await m.answer(f"⛔ Доступ заблокирован на 24 часа.\nОсталось: {hours} ч {minutes} мин.")
         return
-
     admin_state[uid] = "await_password"
-    await m.answer("🔐 <b>Вход в админ-панель</b>\n\nВведите пароль для доступа:", reply_markup=ReplyKeyboardRemove())
+    await m.answer("🔐 <b>Вход в админ-панель</b>\n\nВведите пароль:", reply_markup=ReplyKeyboardRemove())
 
 @dp.callback_query(F.data == "a_menu")
 async def a_menu(c: CallbackQuery):
@@ -757,12 +772,6 @@ async def a_req_info(c: CallbackQuery):
             f"📈 Курс: {r['rate']:.2f} {r['currency']}\n"
             f"📌 Статус: <b>{r['status']}</b>\n"
             f"🕓 Создана: {r['created_at']}\n🔄 Обновлена: {r['updated_at']}\n")
-    if r["processed_by"]:
-        text += f"👮 Обработал: <code>{r['processed_by']}</code> в {r['processed_at']}\n"
-    if r["receipt_file_id"]:
-        text += "\n📎 Чек прикреплён (см. следующее сообщение)."
-    else:
-        text += "\n📎 Чек не прикреплён."
     active = r["status"] in ("new", "checking")
     await c.message.edit_text(text, reply_markup=req_view_ikb(num, active))
     if r["receipt_file_id"]:
@@ -771,8 +780,8 @@ async def a_req_info(c: CallbackQuery):
         except Exception:
             try:
                 await bot.send_document(c.from_user.id, r["receipt_file_id"], caption=f"Чек по заявке {num}")
-            except Exception as e:
-                log.warning("Чек не отправлен: %s", e)
+            except Exception:
+                pass
     await c.answer()
 
 @dp.callback_query(F.data.startswith("req_ok:"))
@@ -782,10 +791,7 @@ async def a_req_ok(c: CallbackQuery):
         return
     num = c.data.split(":", 1)[1]
     r = get_request(num)
-    if not r:
-        await c.answer("Заявка не найдена", show_alert=True)
-        return
-    if r["status"] in ("confirmed", "rejected", "expired"):
+    if not r or r["status"] in ("confirmed", "rejected", "expired"):
         await c.answer("Заявка уже обработана", show_alert=True)
         return
     set_status(num, "confirmed", admin_id=c.from_user.id)
@@ -805,20 +811,10 @@ async def a_req_ok(c: CallbackQuery):
     except Exception:
         pass
     await c.answer("Подтверждено")
-    lang = user_lang(r["user_id"])
-    cur = r["currency"]
-    if lang == "ru":
-        msg = (f"✅ <b>Оплата подтверждена</b>\n\nЗаявка: <code>{num}</code>\n"
-               f"Количество GRAM: <b>{r['gram']}</b>\nСумма: <b>{r['amount']:.2f} {cur}</b>\n\n"
-               "GRAM зачислены на ваш баланс.")
-    else:
-        msg = (f"✅ <b>Оплату підтверджено</b>\n\nЗаявка: <code>{num}</code>\n"
-               f"Кількість GRAM: <b>{r['gram']}</b>\nСума: <b>{r['amount']:.2f} {cur}</b>\n\n"
-               "GRAM зараховані на ваш баланс.")
     try:
-        await bot.send_message(r["user_id"], msg)
-    except Exception as e:
-        log.warning("Клиент не уведомлён: %s", e)
+        await bot.send_message(r["user_id"], f"✅ Оплата подтверждена. Заявка <code>{num}</code>. GRAM зачислены.")
+    except Exception:
+        pass
 
 @dp.callback_query(F.data.startswith("req_no:"))
 async def a_req_no(c: CallbackQuery):
@@ -827,10 +823,7 @@ async def a_req_no(c: CallbackQuery):
         return
     num = c.data.split(":", 1)[1]
     r = get_request(num)
-    if not r:
-        await c.answer("Заявка не найдена", show_alert=True)
-        return
-    if r["status"] in ("confirmed", "rejected", "expired"):
+    if not r or r["status"] in ("confirmed", "rejected", "expired"):
         await c.answer("Заявка уже обработана", show_alert=True)
         return
     set_status(num, "rejected", admin_id=c.from_user.id)
@@ -839,21 +832,10 @@ async def a_req_no(c: CallbackQuery):
     except Exception:
         pass
     await c.answer("Отклонено")
-    lang = user_lang(r["user_id"])
-    if lang == "ru":
-        msg = f"❌ <b>Заявка отклонена</b>\n\nЗаявка: <code>{num}</code>\nПо вопросам обратитесь в поддержку."
-    else:
-        msg = f"❌ <b>Заявку відхилено</b>\n\nЗаявка: <code>{num}</code>\nЗ питань зверніться до підтримки."
     try:
-        await bot.send_message(r["user_id"], msg)
-    except Exception as e:
-        log.warning("Клиент не уведомлён: %s", e)
-
-# === КОНЕЦ ЧАСТИ 3 ===
-# ============================================================
-# ЧАСТЬ 4/6 — АДМИНКА (ПРОФИЛЬ, СТАТИСТИКА, КУРСЫ, РЕКВИЗИТЫ,
-# ТЕКСТЫ, ОТЗЫВЫ, КАНАЛ, ПОДДЕРЖКА, АДМИНЫ, СОСТОЯНИЯ)
-# ============================================================
+        await bot.send_message(r["user_id"], f"❌ Заявка <code>{num}</code> отклонена.")
+    except Exception:
+        pass
 
 @dp.callback_query(F.data == "a_profile")
 async def a_profile(c: CallbackQuery):
@@ -867,8 +849,7 @@ async def a_profile(c: CallbackQuery):
     tr_rub = st["turnover_rub"] if st else 0
     tr_uah = st["turnover_uah"] if st else 0
     role = "👑 Главный администратор" if uid == MAIN_ADMIN_ID else "👤 Администратор"
-    text = (f"👤 <b>Профиль администратора</b>\n\n"
-            f"🆔 <code>{uid}</code>\n👑 Роль: {role}\n\n"
+    text = (f"👤 <b>Профиль администратора</b>\n\n🆔 <code>{uid}</code>\n👑 Роль: {role}\n\n"
             f"📦 Обработано заявок: <b>{cnt}</b>\n"
             f"💰 Оборот RUB: <b>{tr_rub:.2f} RUB</b>\n"
             f"💰 Оборот UAH: <b>{tr_uah:.2f} UAH</b>")
@@ -896,6 +877,12 @@ async def a_stats(c: CallbackQuery):
     await c.message.edit_text(text, reply_markup=admin_back_ikb())
     await c.answer()
 
+# Остальные админские хендлеры (give_gram, rate, reqs, texts, reviews, channel, support, admins) —
+# они нужны, но я вынес их в Часть C, чтобы не оборвать сообщение.
+# ============================================================
+# ЧАСТЬ C — АДМИН-ХЕНДЛЕРЫ, РОУТЕР, АВТООТМЕНА, API, ЗАПУСК
+# ============================================================
+
 @dp.callback_query(F.data == "a_give_gram")
 async def a_give_gram(c: CallbackQuery):
     if not check_admin_cb(c):
@@ -920,7 +907,7 @@ async def a_give_confirm(c: CallbackQuery):
             return
         new_bal = (u["balance"] or 0) + amount
         conn.execute("UPDATE users SET balance = COALESCE(balance,0) + ? WHERE user_id=?", (amount, uid))
-    await c.message.edit_text(f"✅ Начислено <b>{amount} GRAM</b> пользователю <code>{uid}</code>.\nТекущий баланс: <b>{new_bal:.2f} GRAM</b>.", reply_markup=admin_back_ikb())
+    await c.message.edit_text(f"✅ Начислено <b>{amount} GRAM</b> пользователю <code>{uid}</code>.\nБаланс: <b>{new_bal:.2f} GRAM</b>.", reply_markup=admin_back_ikb())
     try:
         await bot.send_message(uid, f"💎 Вам начислено <b>{amount} GRAM</b> на баланс.")
     except Exception:
@@ -1105,11 +1092,7 @@ async def cmd_del_review(m: Message):
     else:
         await m.answer("Отзыв не найден.")
 
-# === КОНЕЦ ЧАСТИ 4 ===
-# ============================================================
-# ЧАСТЬ 5/6 — ЧЕКИ, ВВОД, АВТООТМЕНА, ЗАПУСК
-# ============================================================
-
+# ---------- ФОТО / ЧЕК ----------
 @dp.message(F.photo | F.document)
 async def c_receipt_file(m: Message):
     uid = m.from_user.id
@@ -1123,17 +1106,12 @@ async def c_receipt_file(m: Message):
     file_id = m.photo[-1].file_id if m.photo else m.document.file_id
     cap = m.caption or ""
     with db() as conn:
-        conn.execute(
-            "UPDATE requests SET receipt_file_id=?, receipt_caption=?, status='checking', updated_at=? WHERE number=?",
-            (file_id, cap, now_iso(), num),
-        )
-    await m.answer(
-        T(uid, "✅ Чек получен и передан администратору на проверку.",
-             "✅ Чек отримано та передано адміністратору на перевірку."),
-        reply_markup=back_ikb(uid),
-    )
+        conn.execute("UPDATE requests SET receipt_file_id=?, receipt_caption=?, status='checking', updated_at=? WHERE number=?",
+                     (file_id, cap, now_iso(), num))
+    await m.answer(T(uid, "✅ Чек получен и передан администратору на проверку.", "✅ Чек отримано та передано адміністратору на перевірку."), reply_markup=back_ikb(uid))
     await notify_receipt(num, file_id, cap)
 
+# ---------- ТЕКСТОВЫЙ РОУТЕР ----------
 @dp.message()
 async def text_router(m: Message):
     uid = m.from_user.id
@@ -1143,7 +1121,6 @@ async def text_router(m: Message):
 
     state = admin_state.get(uid)
 
-    # Ожидание пароля админа
     if state == "await_password":
         locked_until = is_locked(uid)
         if locked_until:
@@ -1154,10 +1131,7 @@ async def text_router(m: Message):
             reset_access(uid)
             admin_state.pop(uid, None)
             in_admin_panel.add(uid)
-            await m.answer(
-                "✅ <b>Пароль верный</b>\n\n👋 <b>Добро пожаловать в админ-панель GRAMM</b>\n\nВыберите раздел 👇",
-                reply_markup=admin_menu_ikb(),
-            )
+            await m.answer("✅ <b>Пароль верный</b>\n\n👋 <b>Добро пожаловать в админ-панель GRAMM</b>\n\nВыберите раздел 👇", reply_markup=admin_menu_ikb())
         else:
             failed = register_fail(uid)
             if failed >= MAX_FAILED:
@@ -1168,7 +1142,6 @@ async def text_router(m: Message):
                 await m.answer(f"❌ Неверный пароль. Осталось попыток: <b>{left}</b>.")
         return
 
-    # Состояния ввода админа
     if is_admin(uid) and state:
         if state in ("rate_rub", "rate_uah"):
             try:
@@ -1205,10 +1178,7 @@ async def text_router(m: Message):
                 [InlineKeyboardButton(text="✅ Подтвердить выдачу", callback_data=f"give_confirm:{target_uid}:{amount}")],
                 [InlineKeyboardButton(text="❌ Отмена", callback_data="give_cancel")],
             ])
-            await m.answer(
-                f"💎 Подтвердите выдачу:\n\nПользователь ID: <code>{target_uid}</code>\nКоличество: <b>{amount} GRAM</b>",
-                reply_markup=kb,
-            )
+            await m.answer(f"💎 Подтвердите выдачу:\n\nПользователь ID: <code>{target_uid}</code>\nКоличество: <b>{amount} GRAM</b>", reply_markup=kb)
             return
         if state == "reqs_ru":
             set_setting("requisites_ru", text)
@@ -1242,7 +1212,6 @@ async def text_router(m: Message):
             await m.answer("✅ Поддержка сохранена.", reply_markup=admin_menu_ikb())
             return
 
-    # Клиентский ввод GRAM
     lang = user_lang(uid)
     cur = user_currency(uid)
     val, err = parse_gram(text)
@@ -1285,6 +1254,7 @@ async def text_router(m: Message):
                f"Курс: 1 GRAM = {rate:.2f} UAH\nДо сплати: <b>{amount:.2f} UAH</b>\n\nПідтвердити заявку?")
     await m.answer(txt, reply_markup=confirm_ikb(uid))
 
+# ---------- АВТООТМЕНА ----------
 async def expiry_worker():
     while True:
         try:
@@ -1297,39 +1267,22 @@ async def expiry_worker():
             for r in rows:
                 set_status(r["number"], "expired")
                 lang = user_lang(r["user_id"])
-                if lang == "ru":
-                    msg = (f"⏱ <b>Заявка {r['number']} автоматически отменена</b>\n\n"
-                           f"Оплата не поступила в течение {EXPIRY_MINUTES} минут.")
-                else:
-                    msg = (f"⏱ <b>Заявка {r['number']} автоматично скасована</b>\n\n"
-                           f"Оплата не надійшла протягом {EXPIRY_MINUTES} хвилин.")
+                msg = (f"⏱ <b>Заявка {r['number']} автоматически отменена</b>\n\nОплата не поступила в течение {EXPIRY_MINUTES} минут."
+                       if lang == "ru"
+                       else f"⏱ <b>Заявка {r['number']} автоматично скасована</b>\n\nОплата не надійшла протягом {EXPIRY_MINUTES} хвилин.")
                 try:
                     await bot.send_message(r["user_id"], msg)
                 except Exception:
                     pass
-                for adm in admin_ids():
-                    try:
-                        await bot.send_message(
-                            adm,
-                            f"⏱ Заявка <code>{r['number']}</code> автоматически отменена (истекло {EXPIRY_MINUTES} мин).",
-                        )
-                    except Exception:
-                        pass
         except Exception as e:
             log.warning("expiry_worker error: %s", e)
         await asyncio.sleep(60)
 
-# ---------- MINI APP API ----------
+# ---------- FASTAPI ----------
 app = FastAPI()
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 def verify_init_data(init_data: str):
-    # Упрощённая проверка: берём user_id из initData
     try:
         pairs = dict(parse_qsl(init_data))
         user_json = pairs.get("user")
@@ -1339,6 +1292,16 @@ def verify_init_data(init_data: str):
         return int(user["id"])
     except Exception:
         return None
+
+WEBAPP_DIR = pathlib.Path(__file__).parent / "webapp"
+if WEBAPP_DIR.exists():
+    app.mount("/webapp", StaticFiles(directory=str(WEBAPP_DIR), html=True), name="webapp")
+
+@app.get("/")
+async def root():
+    if (WEBAPP_DIR / "index.html").exists():
+        return FileResponse(str(WEBAPP_DIR / "index.html"))
+    return {"ok": True, "service": "GRAMM Mini App API"}
 
 @app.post("/api/me")
 async def api_me(request: Request):
@@ -1370,59 +1333,7 @@ async def api_case_open(request: Request):
     if balance_of(uid) < c["price"]:
         return JSONResponse({"error": "not enough balance"}, status_code=400)
     add_balance(uid, -c["price"])
-    _, win = case_open(cid)
-    add_balance(uid, win)
-    return {"win": win, "balance": balance_of(uid), "case": c["name"]}
-
-# === КОНЕЦ ЧАСТИ 5 ===
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
-import pathlib
-
-WEBAPP_DIR = pathlib.Path(__file__).parent / "webapp"
-if WEBAPP_DIR.exists():
-    app.mount("/webapp", StaticFiles(directory=str(WEBAPP_DIR), html=True), name="webapp")
-
-@app.get("/")
-async def root():
-    if (WEBAPP_DIR / "index.html").exists():
-        return FileResponse(str(WEBAPP_DIR / "index.html"))
-    return {"ok": True, "service": "GRAMM Mini App API"}
-
-@app.post("/api/me")
-async def api_me(request: Request):
-    data = await request.json()
-    uid = verify_init_data(data.get("initData", ""))
-    if not uid:
-        return JSONResponse({"error": "unauthorized"}, status_code=401)
-    ensure_user(uid, "", "")
-    return {"balance": balance_of(uid)}
-
-@app.get("/api/cases")
-async def api_cases():
-    out = []
-    for c in CASES:
-        out.append({
-            "id": c["id"], "name": c["name"], "price": c["price"],
-            "emoji": c["emoji"], "color": c["color"],
-            "drops": [{"win": w} for _, w in c["drops"]],
-        })
-    return {"cases": out}
-
-@app.post("/api/cases/open")
-async def api_case_open(request: Request):
-    data = await request.json()
-    uid = verify_init_data(data.get("initData", ""))
-    if not uid:
-        return JSONResponse({"error": "unauthorized"}, status_code=401)
-    cid = data.get("case_id")
-    c = case_by_id(cid)
-    if not c:
-        return JSONResponse({"error": "case not found"}, status_code=404)
-    if balance_of(uid) < c["price"]:
-        return JSONResponse({"error": "not enough balance"}, status_code=400)
-    add_balance(uid, -c["price"])
-    _, win = case_open(cid)
+    _, win = case_open(cid, uid)
     add_balance(uid, win)
     return {"win": win, "balance": balance_of(uid), "case": c["name"]}
 
@@ -1443,10 +1354,8 @@ async def api_mines_start(request: Request):
     add_balance(uid, -bet)
     field = mines_new_field(mines)
     with db() as conn:
-        conn.execute(
-            "INSERT OR REPLACE INTO mines_sessions(user_id,bet,mines,field,opened,active,created_at) VALUES(?,?,?,?,?,?,?)",
-            (uid, bet, mines, json.dumps(sorted(field)), "[]", 1, now_iso()),
-        )
+        conn.execute("INSERT OR REPLACE INTO mines_sessions(user_id,bet,mines,field,opened,active,created_at) VALUES(?,?,?,?,?,?,?)",
+                     (uid, bet, mines, json.dumps(sorted(field)), "[]", 1, now_iso()))
     return {"ok": True, "balance": balance_of(uid), "mines": mines, "bet": bet}
 
 @app.post("/api/mines/step")
@@ -1469,11 +1378,7 @@ async def api_mines_step(request: Request):
             conn.execute("UPDATE mines_sessions SET active=0 WHERE user_id=?", (uid,))
         return {"bomb": True, "balance": balance_of(uid)}
     opened.append(cell)
-    safe = 16 - row["mines"]
-    mult = 1.0
-    for i in range(len(opened)):
-        mult *= (safe - i) / (16 - i - 1) if 16 - i - 1 > 0 else 1.0
-    mult = round(mult * (1 - HOUSE_EDGE), 4)
+    mult = mines_multiplier(row["mines"], len(opened))
     with db() as conn:
         conn.execute("UPDATE mines_sessions SET opened=? WHERE user_id=?", (json.dumps(opened), uid))
     return {"bomb": False, "multiplier": mult, "win": round(row["bet"] * mult, 2)}
@@ -1491,11 +1396,7 @@ async def api_mines_cashout(request: Request):
     opened = json.loads(row["opened"])
     if not opened:
         return JSONResponse({"error": "no opened cells"}, status_code=400)
-    safe = 16 - row["mines"]
-    mult = 1.0
-    for i in range(len(opened)):
-        mult *= (safe - i) / (16 - i - 1) if 16 - i - 1 > 0 else 1.0
-    mult = round(mult * (1 - HOUSE_EDGE), 4)
+    mult = mines_multiplier(row["mines"], len(opened))
     win = round(row["bet"] * mult, 2)
     add_balance(uid, win)
     with db() as conn:
@@ -1516,7 +1417,9 @@ async def api_upgrade_spin(request: Request):
         return JSONResponse({"error": "win <= bet"}, status_code=400)
     if balance_of(uid) < bet:
         return JSONResponse({"error": "not enough balance"}, status_code=400)
-    chance = max(0.0, min(1.0, (bet / win) * (1 - HOUSE_EDGE)))
+    chance = upgrade_chance(bet, win, uid)
+    if chance > MAX_UPGRADE_CHANCE:
+        return JSONResponse({"error": "max chance 80%"}, status_code=400)
     roll = random.random()
     is_win = roll < chance
     if is_win:
@@ -1525,6 +1428,7 @@ async def api_upgrade_spin(request: Request):
         add_balance(uid, -bet)
     return {"win": is_win, "chance": round(chance * 100, 2), "balance": balance_of(uid)}
 
+# ---------- ЗАПУСК ----------
 async def run_api():
     config = uvicorn.Config(app, host="0.0.0.0", port=PORT, log_level="info")
     server = uvicorn.Server(config)
