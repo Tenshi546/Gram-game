@@ -206,10 +206,12 @@ def admin_ids():
 def balance_of(uid):
     u = get_user(uid)
     return float(u["balance"] or 0) if u else 0.0
-
 def add_balance(uid, delta):
     with db() as c:
-        c.execute("UPDATE users SET balance = COALESCE(balance,0) + ? WHERE user_id=?", (delta, uid))
+        c.execute(
+            "UPDATE users SET balance = MAX(0, COALESCE(balance,0) + ?) WHERE user_id=?",
+            (delta, uid),
+        )
 
 # ---------- КЕЙСЫ (14 штук: 0.05, 0.1, 0.3, 0.5, 1, 2, 3, 5, 7, 10, 12, 13, 15, 20) ----------
 CASES = [
