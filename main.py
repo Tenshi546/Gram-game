@@ -1,6 +1,6 @@
 # ============================================================
-# GRAMM — Telegram-проект (клиентский бот + админ-бот)
-# Единый файл. SQLite. RU/UA + RUB/UAH. Чеки. Настройки в БД.
+# GRAMM — Telegram-проект (клиент + админ в одном файле)
+# Полная рабочая версия. RUB / UAH раздельно. 0.1 шаг. Чеки.
 # ============================================================
 
 import asyncio
@@ -20,7 +20,7 @@ from aiogram.enums import ParseMode
 from aiogram.client.default import DefaultBotProperties
 
 # ============================================================
-# НАСТРОЙКИ (берутся из Variables на Railway)
+# НАСТРОЙКИ ИЗ RAILWAY VARIABLES
 # ============================================================
 
 CLIENT_BOT_TOKEN = os.getenv("CLIENT_BOT_TOKEN", "")
@@ -30,7 +30,6 @@ MAIN_ADMIN_ID    = int(os.getenv("ADMIN_ID", "0"))
 DB_PATH = "gramm.db"
 MIN_GRAM = 0.5
 MAX_GRAM = 250.0
-STEP_GRAM = 0.1
 
 logging.basicConfig(
     level=logging.INFO,
@@ -53,59 +52,49 @@ def now_iso() -> str:
 
 
 DEFAULT_SETTINGS = {
-    "rate_gram": "85",
-    "rate_uah": "2.05",  # RUB за 1 UAH
+    "rate_rub": "85",
+    "rate_uah": "45",
     "requisites_ru": "💳 Карта: 0000 0000 0000 0000\n👤 Получатель: Имя\n📝 Комментарий: номер заявки",
     "requisites_ua": "💳 Картка: 0000 0000 0000 0000\n👤 Отримувач: Ім'я\n📝 Коментар: номер заявки",
     "channel": "",
     "support": "",
     "text_welcome_ru": (
         "✨ <b>Добро пожаловать в GRAMM</b> ✨\n\n"
-        "Мы — премиальный сервис покупки и сопровождения GRAM.\n\n"
-        "Что вы можете здесь:\n"
-        "• 💎 Купить GRAM по актуальному курсу\n"
-        "• 💱 Посмотреть курс и рассчитать стоимость\n"
-        "• 📤 Оставить заявку на вывод\n"
-        "• ⭐ Почитать отзывы и наш канал\n"
-        "• 🆘 Написать в поддержку\n\n"
+        "Премиальный сервис покупки и сопровождения GRAM.\n\n"
+        "• 💎 Покупка GRAM по выгодному курсу\n"
+        "• 💱 Актуальный курс и калькулятор\n"
+        "• 📤 Заявки на вывод\n"
+        "• ⭐ Отзывы и поддержка\n\n"
         "Выберите действие в меню ниже 👇"
     ),
     "text_welcome_ua": (
         "✨ <b>Ласкаво просимо до GRAMM</b> ✨\n\n"
-        "Ми — преміальний сервіс купівлі та супроводу GRAM.\n\n"
-        "Що ви можете тут:\n"
-        "• 💎 Купити GRAM за актуальним курсом\n"
-        "• 💱 Переглянути курс і розрахувати вартість\n"
-        "• 📤 Залишити заявку на вивід\n"
-        "• ⭐ Почитати відгуки та наш канал\n"
-        "• 🆘 Написати в підтримку\n\n"
+        "Преміальний сервіс купівлі та супроводу GRAM.\n\n"
+        "• 💎 Купівля GRAM за вигідним курсом\n"
+        "• 💱 Актуальний курс і калькулятор\n"
+        "• 📤 Заявки на вивід\n"
+        "• ⭐ Відгуки та підтримка\n\n"
         "Оберіть дію в меню нижче 👇"
     ),
     "text_about_ru": (
         "📖 <b>Как это работает</b>\n\n"
-        "1. Выберите «💎 Купить GRAM».\n"
-        "2. Введите количество GRAM — можно любое число с шагом 0.1 "
-        "(например 0.6, 1.2, 2.8, 10.5).\n"
-        "3. Бот рассчитает стоимость в рублях или гривнах.\n"
-        "4. Подтвердите — создастся заявка с уникальным номером.\n"
-        "5. Переведите сумму по реквизитам, указав номер заявки в комментарии.\n"
+        "1. Нажмите «💎 Купить GRAM».\n"
+        "2. Введите количество GRAM (шаг 0.1, от 0.5 до 250).\n"
+        "3. Бот рассчитает стоимость в рублях.\n"
+        "4. Подтвердите — создастся заявка с номером.\n"
+        "5. Переведите сумму по реквизитам, указав номер в комментарии.\n"
         "6. Нажмите «📎 Прикрепить чек» и отправьте фото/файл.\n"
-        "7. Администратор проверит оплату и выдаст GRAM вручную.\n\n"
-        "⚠️ Минимальная сумма: 0.5 GRAM. Максимальная: 250 GRAM.\n"
-        "Шаг количества: 0.1 GRAM."
+        "7. Администратор проверит оплату и выдаст GRAM вручную."
     ),
     "text_about_ua": (
         "📖 <b>Як це працює</b>\n\n"
-        "1. Оберіть «💎 Купити GRAM».\n"
-        "2. Введіть кількість GRAM — можна будь-яке число з кроком 0.1 "
-        "(наприклад 0.6, 1.2, 2.8, 10.5).\n"
-        "3. Бот розрахує вартість у рублях або гривнях.\n"
-        "4. Підтвердіть — створиться заявка з унікальним номером.\n"
-        "5. Перекажіть суму за реквізитами, вказавши номер заявки в коментарі.\n"
+        "1. Натисніть «💎 Купити GRAM».\n"
+        "2. Введіть кількість GRAM (крок 0.1, від 0.5 до 250).\n"
+        "3. Бот розрахує вартість у гривнях.\n"
+        "4. Підтвердіть — створиться заявка з номером.\n"
+        "5. Перекажіть суму за реквізитами, вказавши номер у коментарі.\n"
         "6. Натисніть «📎 Прикріпити чек» та надішліть фото/файл.\n"
-        "7. Адміністратор перевірить оплату та видасть GRAM вручну.\n\n"
-        "⚠️ Мінімальна сума: 0.5 GRAM. Максимальна: 250 GRAM.\n"
-        "Крок кількості: 0.1 GRAM."
+        "7. Адміністратор перевірить оплату та видасть GRAM вручну."
     ),
 }
 
@@ -169,6 +158,7 @@ def init_db():
                 "INSERT OR IGNORE INTO settings(key, value) VALUES(?, ?)",
                 (k, v),
             )
+
         if MAIN_ADMIN_ID:
             conn.execute(
                 "INSERT OR IGNORE INTO admins(user_id) VALUES(?)",
@@ -193,20 +183,14 @@ def set_setting(key: str, value: str):
         )
 
 
-def get_rate_gram() -> float:
+def get_rate(currency: str) -> float:
+    key = "rate_uah" if currency == "UAH" else "rate_rub"
+    default = "45" if currency == "UAH" else "85"
     try:
-        v = float(get_setting("rate_gram", "85"))
-        return v if v > 0 else 85.0
+        v = float(get_setting(key, default))
+        return v if v > 0 else float(default)
     except ValueError:
-        return 85.0
-
-
-def get_rate_uah() -> float:
-    try:
-        v = float(get_setting("rate_uah", "2.05"))
-        return v if v > 0 else 2.05
-    except ValueError:
-        return 2.05
+        return float(default)
 
 
 def is_admin(user_id: int) -> bool:
@@ -241,8 +225,8 @@ def gen_request_number() -> str:
     ).zfill(3)
 
 
-def create_request(user_id: int, username: str, rtype: str, gram: float,
-                   amount: float, currency: str):
+def create_request(user_id: int, username: str, rtype: str,
+                   gram: float, amount: float, currency: str):
     number = gen_request_number()
     with db() as conn:
         conn.execute(
@@ -250,7 +234,7 @@ def create_request(user_id: int, username: str, rtype: str, gram: float,
             "currency, rate, status, created_at, updated_at) "
             "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (number, user_id, username or "", rtype, gram, amount, currency,
-             get_rate_gram(), "new", now_iso(), now_iso()),
+             get_rate(currency), "new", now_iso(), now_iso()),
         )
     return number
 
@@ -270,29 +254,16 @@ def update_request_status(number: str, status: str):
         )
 
 
-# ============================================================
-# ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
-# ============================================================
-
 def parse_gram(text: str):
-    """Возвращает число GRAM или None. Проверяет диапазон и шаг 0.1."""
     try:
         v = float(text.replace(",", "."))
     except ValueError:
         return None, "format"
     if v < MIN_GRAM or v > MAX_GRAM:
         return None, "range"
-    # Проверка кратности 0.1 (с небольшой погрешностью float)
     if abs(round(v, 1) - v) > 1e-6:
         return None, "step"
     return round(v, 1), "ok"
-
-
-def convert_amount(gram: float, currency: str) -> float:
-    rub = gram * get_rate_gram()
-    if currency == "UAH":
-        return round(rub / get_rate_uah(), 2)
-    return round(rub, 2)
 
 
 def user_currency(user_id: int) -> str:
@@ -306,54 +277,6 @@ def user_lang(user_id: int) -> str:
 
 
 # ============================================================
-# ЛОКАЛИЗАЦИЯ КЛИЕНТА
-# ============================================================
-
-L = {
-    "ru": {
-        "profile": "👤 Профиль",
-        "buy": "💎 Купить GRAM",
-        "withdraw": "📤 Заявка на вывод",
-        "reviews": "⭐ Отзывы",
-        "channel": "📢 Наш канал",
-        "rate": "💱 Курс GRAM",
-        "support": "🆘 Поддержка",
-        "settings": "🌐 Язык и валюта",
-        "about": "📖 Как это работает",
-        "back": "⬅️ Назад",
-        "menu": "🏠 Главное меню",
-        "confirm": "✅ Подтвердить заявку",
-        "cancel": "❌ Отмена",
-        "attach_receipt": "📎 Прикрепить чек",
-        "lang_ru": "🇷🇺 Русский / RUB",
-        "lang_ua": "🇺🇦 Українська / UAH",
-    },
-    "ua": {
-        "profile": "👤 Профіль",
-        "buy": "💎 Купити GRAM",
-        "withdraw": "📤 Заявка на вивід",
-        "reviews": "⭐ Відгуки",
-        "channel": "📢 Наш канал",
-        "rate": "💱 Курс GRAM",
-        "support": "🆘 Підтримка",
-        "settings": "🌐 Мова та валюта",
-        "about": "📖 Як це працює",
-        "back": "⬅️ Назад",
-        "menu": "🏠 Головне меню",
-        "confirm": "✅ Підтвердити заявку",
-        "cancel": "❌ Скасувати",
-        "attach_receipt": "📎 Прикріпити чек",
-        "lang_ru": "🇷🇺 Русский / RUB",
-        "lang_ua": "🇺🇦 Українська / UAH",
-    },
-}
-
-
-def tr(user_id: int, key: str) -> str:
-    return L[user_lang(user_id)][key]
-
-
-# ============================================================
 # КЛИЕНТСКИЙ БОТ
 # ============================================================
 
@@ -364,58 +287,77 @@ client_bot = Bot(
 client_dp = Dispatcher()
 
 pending_buy = {}       # user_id -> dict
-awaiting_receipt = {}  # user_id -> request number
+awaiting_receipt = {}  # user_id -> number
+
+
+def T(uid: int, ru: str, ua: str) -> str:
+    return ru if user_lang(uid) == "ru" else ua
 
 
 def main_menu_ikb(uid: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [
-            InlineKeyboardButton(text=tr(uid, "profile"), callback_data="m_profile"),
-            InlineKeyboardButton(text=tr(uid, "buy"), callback_data="m_buy"),
+            InlineKeyboardButton(text=T(uid, "👤 Профиль", "👤 Профіль"),
+                                 callback_data="m_profile"),
+            InlineKeyboardButton(text=T(uid, "💎 Купить GRAM", "💎 Купити GRAM"),
+                                 callback_data="m_buy"),
         ],
         [
-            InlineKeyboardButton(text=tr(uid, "withdraw"), callback_data="m_withdraw"),
-            InlineKeyboardButton(text=tr(uid, "rate"), callback_data="m_rate"),
+            InlineKeyboardButton(text=T(uid, "📤 Заявка на вывод", "📤 Заявка на вивід"),
+                                 callback_data="m_withdraw"),
+            InlineKeyboardButton(text=T(uid, "💱 Курс GRAM", "💱 Курс GRAM"),
+                                 callback_data="m_rate"),
         ],
         [
-            InlineKeyboardButton(text=tr(uid, "reviews"), callback_data="m_reviews"),
-            InlineKeyboardButton(text=tr(uid, "channel"), callback_data="m_channel"),
+            InlineKeyboardButton(text=T(uid, "⭐ Отзывы", "⭐ Відгуки"),
+                                 callback_data="m_reviews"),
+            InlineKeyboardButton(text=T(uid, "📢 Наш канал", "📢 Наш канал"),
+                                 callback_data="m_channel"),
         ],
         [
-            InlineKeyboardButton(text=tr(uid, "support"), callback_data="m_support"),
-            InlineKeyboardButton(text=tr(uid, "settings"), callback_data="m_lang"),
+            InlineKeyboardButton(text=T(uid, "🆘 Поддержка", "🆘 Підтримка"),
+                                 callback_data="m_support"),
+            InlineKeyboardButton(text=T(uid, "🌐 Язык и валюта", "🌐 Мова та валюта"),
+                                 callback_data="m_lang"),
         ],
         [
-            InlineKeyboardButton(text=tr(uid, "about"), callback_data="m_about"),
+            InlineKeyboardButton(text=T(uid, "📖 Как это работает", "📖 Як це працює"),
+                                 callback_data="m_about"),
         ],
     ])
 
 
 def back_ikb(uid: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=tr(uid, "menu"), callback_data="m_menu")]
+        [InlineKeyboardButton(text=T(uid, "🏠 Главное меню", "🏠 Головне меню"),
+                              callback_data="m_menu")]
     ])
 
 
 def confirm_ikb(uid: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=tr(uid, "confirm"), callback_data="buy_confirm")],
-        [InlineKeyboardButton(text=tr(uid, "cancel"), callback_data="m_menu")],
+        [InlineKeyboardButton(text=T(uid, "✅ Подтвердить заявку", "✅ Підтвердити заявку"),
+                              callback_data="buy_confirm")],
+        [InlineKeyboardButton(text=T(uid, "❌ Отмена", "❌ Скасувати"),
+                              callback_data="m_menu")],
     ])
 
 
 def receipt_ikb(uid: int, number: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=tr(uid, "attach_receipt"), callback_data=f"receipt:{number}")],
-        [InlineKeyboardButton(text=tr(uid, "menu"), callback_data="m_menu")],
+        [InlineKeyboardButton(text=T(uid, "📎 Прикрепить чек", "📎 Прикріпити чек"),
+                              callback_data=f"receipt:{number}")],
+        [InlineKeyboardButton(text=T(uid, "🏠 Главное меню", "🏠 Головне меню"),
+                              callback_data="m_menu")],
     ])
 
 
 def lang_ikb(uid: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=tr(uid, "lang_ru"), callback_data="lang:ru:RUB")],
-        [InlineKeyboardButton(text=tr(uid, "lang_ua"), callback_data="lang:ua:UAH")],
-        [InlineKeyboardButton(text=tr(uid, "menu"), callback_data="m_menu")],
+        [InlineKeyboardButton(text="🇷🇺 Русский / RUB", callback_data="lang:ru:RUB")],
+        [InlineKeyboardButton(text="🇺🇦 Українська / UAH", callback_data="lang:ua:UAH")],
+        [InlineKeyboardButton(text=T(uid, "🏠 Главное меню", "🏠 Головне меню"),
+                              callback_data="m_menu")],
     ])
 
 
@@ -427,13 +369,15 @@ async def client_start(m: Message):
     welcome_key = "text_welcome_ru" if lang == "ru" else "text_welcome_ua"
     text = get_setting(welcome_key, DEFAULT_SETTINGS[welcome_key])
     await m.answer(text, reply_markup=ReplyKeyboardRemove())
-    await m.answer(tr(uid, "menu"), reply_markup=main_menu_ikb(uid))
+    await m.answer(T(uid, "🏠 <b>Главное меню</b>", "🏠 <b>Головне меню</b>"),
+                   reply_markup=main_menu_ikb(uid))
 
 
 @client_dp.callback_query(F.data == "m_menu")
 async def cb_menu(c: CallbackQuery):
+    pending_buy.pop(c.from_user.id, None)
     await c.message.edit_text(
-        tr(c.from_user.id, "menu"),
+        T(c.from_user.id, "🏠 <b>Главное меню</b>", "🏠 <b>Головне меню</b>"),
         reply_markup=main_menu_ikb(c.from_user.id),
     )
     await c.answer()
@@ -442,10 +386,11 @@ async def cb_menu(c: CallbackQuery):
 @client_dp.callback_query(F.data == "m_about")
 async def cb_about(c: CallbackQuery):
     uid = c.from_user.id
-    lang = user_lang(uid)
-    key = "text_about_ru" if lang == "ru" else "text_about_ua"
-    text = get_setting(key, DEFAULT_SETTINGS[key])
-    await c.message.edit_text(text, reply_markup=back_ikb(uid))
+    key = "text_about_ru" if user_lang(uid) == "ru" else "text_about_ua"
+    await c.message.edit_text(
+        get_setting(key, DEFAULT_SETTINGS[key]),
+        reply_markup=back_ikb(uid),
+    )
     await c.answer()
 
 
@@ -459,29 +404,28 @@ async def cb_profile(c: CallbackQuery):
             "SELECT COUNT(*) AS c FROM requests WHERE user_id=?", (uid,)
         ).fetchone()["c"]
     lang = user_lang(uid)
+    cur = user_currency(uid)
     if lang == "ru":
         text = (
             "👤 <b>Профиль</b>\n\n"
             f"Имя: <b>{c.from_user.full_name}</b>\n"
             f"Username: @{c.from_user.username or '—'}\n"
-            f"Telegram ID: <code>{uid}</code>\n"
+            f"ID: <code>{uid}</code>\n"
             f"Дата регистрации: {u['registered_at'] if u else '—'}\n"
-            f"Количество заявок: <b>{cnt}</b>\n"
-            f"Статус аккаунта: активен\n"
-            f"Язык: Русский\n"
-            f"Валюта: {u['currency'] if u else 'RUB'}"
+            f"Заявок: <b>{cnt}</b>\n"
+            f"Язык: 🇷🇺 Русский\n"
+            f"Валюта: 🇷🇺 RUB"
         )
     else:
         text = (
             "👤 <b>Профіль</b>\n\n"
             f"Ім'я: <b>{c.from_user.full_name}</b>\n"
             f"Username: @{c.from_user.username or '—'}\n"
-            f"Telegram ID: <code>{uid}</code>\n"
+            f"ID: <code>{uid}</code>\n"
             f"Дата реєстрації: {u['registered_at'] if u else '—'}\n"
-            f"Кількість заявок: <b>{cnt}</b>\n"
-            f"Статус акаунта: активний\n"
-            f"Мова: Українська\n"
-            f"Валюта: {u['currency'] if u else 'UAH'}"
+            f"Заявок: <b>{cnt}</b>\n"
+            f"Мова: 🇺🇦 Українська\n"
+            f"Валюта: 🇺🇦 UAH"
         )
     await c.message.edit_text(text, reply_markup=back_ikb(uid))
     await c.answer()
@@ -491,29 +435,27 @@ async def cb_profile(c: CallbackQuery):
 async def cb_rate(c: CallbackQuery):
     uid = c.from_user.id
     lang = user_lang(uid)
-    rg = get_rate_gram()
-    ru = get_rate_uah()
+    cur = user_currency(uid)
+    rate = get_rate(cur)
+    pending_buy[uid] = {"mode": "rate"}
     if lang == "ru":
         text = (
             "💱 <b>Текущий курс</b>\n\n"
-            f"1 GRAM = <b>{rg:.2f} RUB</b>\n"
-            f"1 GRAM = <b>{rg / ru:.2f} UAH</b>\n\n"
+            f"1 GRAM = <b>{rate:.2f} RUB</b>\n\n"
             f"Минимум: {MIN_GRAM} GRAM\n"
             f"Максимум: {MAX_GRAM} GRAM\n"
-            f"Шаг: {STEP_GRAM} GRAM\n\n"
+            "Шаг: 0.1 GRAM\n\n"
             "Введите количество GRAM для расчёта (например 1, 1.5, 2.8):"
         )
     else:
         text = (
             "💱 <b>Поточний курс</b>\n\n"
-            f"1 GRAM = <b>{rg:.2f} RUB</b>\n"
-            f"1 GRAM = <b>{rg / ru:.2f} UAH</b>\n\n"
+            f"1 GRAM = <b>{rate:.2f} UAH</b>\n\n"
             f"Мінімум: {MIN_GRAM} GRAM\n"
             f"Максимум: {MAX_GRAM} GRAM\n"
-            f"Крок: {STEP_GRAM} GRAM\n\n"
+            "Крок: 0.1 GRAM\n\n"
             "Введіть кількість GRAM для розрахунку (наприклад 1, 1.5, 2.8):"
         )
-    pending_buy[uid] = {"mode": "rate"}
     await c.message.edit_text(text, reply_markup=back_ikb(uid))
     await c.answer()
 
@@ -522,21 +464,21 @@ async def cb_rate(c: CallbackQuery):
 async def cb_buy(c: CallbackQuery):
     uid = c.from_user.id
     lang = user_lang(uid)
+    pending_buy[uid] = {"mode": "buy"}
     if lang == "ru":
         text = (
             "💎 <b>Покупка GRAM</b>\n\n"
-            f"Введите количество GRAM (от {MIN_GRAM} до {MAX_GRAM}, шаг {STEP_GRAM}).\n\n"
+            f"Введите количество GRAM (от {MIN_GRAM} до {MAX_GRAM}, шаг 0.1).\n\n"
             "Примеры: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, "
             "<code>2.8</code>, <code>10.5</code>."
         )
     else:
         text = (
             "💎 <b>Купівля GRAM</b>\n\n"
-            f"Введіть кількість GRAM (від {MIN_GRAM} до {MAX_GRAM}, крок {STEP_GRAM}).\n\n"
+            f"Введіть кількість GRAM (від {MIN_GRAM} до {MAX_GRAM}, крок 0.1).\n\n"
             "Приклади: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, "
             "<code>2.8</code>, <code>10.5</code>."
         )
-    pending_buy[uid] = {"mode": "buy"}
     await c.message.edit_text(text, reply_markup=back_ikb(uid))
     await c.answer()
 
@@ -545,27 +487,25 @@ async def cb_buy(c: CallbackQuery):
 async def cb_withdraw(c: CallbackQuery):
     uid = c.from_user.id
     lang = user_lang(uid)
+    pending_buy[uid] = {"mode": "withdraw"}
     if lang == "ru":
         text = (
             "📤 <b>Заявка на вывод</b>\n\n"
-            "Порядок подачи:\n"
-            "1. Укажите количество GRAM.\n"
+            "1. Введите количество GRAM.\n"
             "2. Бот создаст заявку с уникальным номером.\n"
-            "3. Переведите сумму по реквизитам и пришлите чек.\n"
-            "4. После проверки администратор выдаст GRAM вручную.\n\n"
-            f"Введите количество GRAM (от {MIN_GRAM} до {MAX_GRAM}, шаг {STEP_GRAM}):"
+            "3. Переведите по реквизитам и пришлите чек.\n"
+            "4. Администратор выдаст GRAM вручную.\n\n"
+            f"Введите количество GRAM (от {MIN_GRAM} до {MAX_GRAM}, шаг 0.1):"
         )
     else:
         text = (
             "📤 <b>Заявка на вивід</b>\n\n"
-            "Порядок подання:\n"
-            "1. Вкажіть кількість GRAM.\n"
+            "1. Введіть кількість GRAM.\n"
             "2. Бот створить заявку з унікальним номером.\n"
-            "3. Перекажіть суму за реквізитами та надішліть чек.\n"
-            "4. Після перевірки адміністратор видасть GRAM вручну.\n\n"
-            f"Введіть кількість GRAM (від {MIN_GRAM} до {MAX_GRAM}, крок {STEP_GRAM}):"
+            "3. Перекажіть за реквізитами та надішліть чек.\n"
+            "4. Адміністратор видасть GRAM вручну.\n\n"
+            f"Введіть кількість GRAM (від {MIN_GRAM} до {MAX_GRAM}, крок 0.1):"
         )
-    pending_buy[uid] = {"mode": "withdraw"}
     await c.message.edit_text(text, reply_markup=back_ikb(uid))
     await c.answer()
 
@@ -578,12 +518,15 @@ async def cb_reviews(c: CallbackQuery):
         rows = conn.execute(
             "SELECT text FROM reviews ORDER BY id DESC LIMIT 20"
         ).fetchall()
-    head = "⭐ <b>Отзывы</b>" if lang == "ru" else "⭐ <b>Відгуки</b>"
-    empty = "Пока отзывов нет." if lang == "ru" else "Відгуків поки немає."
-    if not rows:
-        text = f"{head}\n\n{empty}"
+    if lang == "ru":
+        head = "⭐ <b>Отзывы</b>"
+        empty = "Пока отзывов нет."
     else:
-        text = f"{head}\n\n" + "\n\n".join(f"• {r['text']}" for r in rows)
+        head = "⭐ <b>Відгуки</b>"
+        empty = "Відгуків поки немає."
+    text = f"{head}\n\n{empty}" if not rows else (
+        f"{head}\n\n" + "\n\n".join(f"• {r['text']}" for r in rows)
+    )
     await c.message.edit_text(text, reply_markup=back_ikb(uid))
     await c.answer()
 
@@ -618,8 +561,9 @@ async def cb_support(c: CallbackQuery):
 async def cb_lang(c: CallbackQuery):
     uid = c.from_user.id
     await c.message.edit_text(
-        "🌐 <b>Язык и валюта / Мова та валюта</b>\n\n"
-        "Выберите язык и валюту отображения:",
+        T(uid,
+          "🌐 <b>Язык и валюта</b>\n\nВыберите язык и валюту отображения:",
+          "🌐 <b>Мова та валюта</b>\n\nОберіть мову та валюту відображення:"),
         reply_markup=lang_ikb(uid),
     )
     await c.answer()
@@ -635,12 +579,9 @@ async def cb_lang_set(c: CallbackQuery):
             (lang, cur, uid),
         )
     pending_buy.pop(uid, None)
-    lang_now = user_lang(uid)
-    saved = "✅ Настройки сохранены." if lang_now == "ru" else "✅ Налаштування збережено."
-    welcome_key = "text_welcome_ru" if lang_now == "ru" else "text_welcome_ua"
+    welcome_key = "text_welcome_ru" if lang == "ru" else "text_welcome_ua"
     welcome = get_setting(welcome_key, DEFAULT_SETTINGS[welcome_key])
-    await c.message.edit_text(saved + "\n\n" + welcome,
-                              reply_markup=main_menu_ikb(uid))
+    await c.message.edit_text(welcome, reply_markup=main_menu_ikb(uid))
     await c.answer()
 
 
@@ -652,8 +593,10 @@ async def cb_buy_confirm(c: CallbackQuery):
         await c.answer("Заявка устарела.", show_alert=True)
         return
     if data.get("mode") == "rate":
-        # Из режима "курс" просто показываем меню
-        await c.message.edit_text(tr(uid, "menu"), reply_markup=main_menu_ikb(uid))
+        await c.message.edit_text(
+            T(uid, "🏠 <b>Главное меню</b>", "🏠 <b>Головне меню</b>"),
+            reply_markup=main_menu_ikb(uid),
+        )
         await c.answer()
         return
 
@@ -663,6 +606,7 @@ async def cb_buy_confirm(c: CallbackQuery):
         data["gram"], data["amount"], data["currency"],
     )
     lang = user_lang(uid)
+    cur = data["currency"]
     req_key = "requisites_ua" if lang == "ua" else "requisites_ru"
     reqs = get_setting(req_key, DEFAULT_SETTINGS[req_key])
 
@@ -671,9 +615,9 @@ async def cb_buy_confirm(c: CallbackQuery):
             "✅ <b>Заявка создана</b>\n\n"
             f"Номер: <code>{number}</code>\n"
             f"Количество GRAM: <b>{data['gram']}</b>\n"
-            f"К оплате: <b>{data['amount']:.2f} {data['currency']}</b>\n\n"
+            f"К оплате: <b>{data['amount']:.2f} RUB</b>\n\n"
             f"💳 <b>Реквизиты для оплаты</b>\n{reqs}\n\n"
-            "⚠️ В комментарии к переводу обязательно укажите номер заявки: "
+            "⚠️ В комментарии к переводу обязательно укажите номер заявки:\n"
             f"<code>{number}</code>\n\n"
             "После перевода нажмите «📎 Прикрепить чек» и отправьте фото или файл."
         )
@@ -682,9 +626,9 @@ async def cb_buy_confirm(c: CallbackQuery):
             "✅ <b>Заявку створено</b>\n\n"
             f"Номер: <code>{number}</code>\n"
             f"Кількість GRAM: <b>{data['gram']}</b>\n"
-            f"До сплати: <b>{data['amount']:.2f} {data['currency']}</b>\n\n"
+            f"До сплати: <b>{data['amount']:.2f} UAH</b>\n\n"
             f"💳 <b>Реквізити для оплати</b>\n{reqs}\n\n"
-            "⚠️ У коментарі до переказу обов'язково вкажіть номер заявки: "
+            "⚠️ У коментарі до переказу обов'язково вкажіть номер заявки:\n"
             f"<code>{number}</code>\n\n"
             "Після переказу натисніть «📎 Прикріпити чек» та надішліть фото або файл."
         )
@@ -737,69 +681,9 @@ async def client_text_router(m: Message):
     if text.startswith("/"):
         return
 
-    state = pending_buy.get(uid)
-    if not state:
-        # Пользователь не выбрал действие, но ввёл число — считаем как расчёт
-        val, err = parse_gram(text)
-        lang = user_lang(uid)
-        if val is None:
-            if err == "step":
-                if lang == "ru":
-                    msg = (
-                        "⚠️ Введите сумму, кратную 0.1.\n\n"
-                        "Примеры: <code>0.5</code>, <code>1</code>, <code>1.2</code>, "
-                        "<code>1.5</code>, <code>2.8</code>, <code>10.5</code>."
-                    )
-                else:
-                    msg = (
-                        "⚠️ Введіть суму, кратну 0.1.\n\n"
-                        "Приклади: <code>0.5</code>, <code>1</code>, <code>1.2</code>, "
-                        "<code>1.5</code>, <code>2.8</code>, <code>10.5</code>."
-                    )
-            elif err == "range":
-                if lang == "ru":
-                    msg = f"⚠️ Допустимый диапазон: от {MIN_GRAM} до {MAX_GRAM} GRAM."
-                else:
-                    msg = f"⚠️ Допустимий діапазон: від {MIN_GRAM} до {MAX_GRAM} GRAM."
-            else:
-                if lang == "ru":
-                    msg = (
-                        "⚠️ Введите число GRAM.\n\n"
-                        "Примеры: <code>0.5</code>, <code>1.2</code>, <code>2.8</code>."
-                    )
-                else:
-                    msg = (
-                        "⚠️ Введіть число GRAM.\n\n"
-                        "Приклади: <code>0.5</code>, <code>1.2</code>, <code>2.8</code>."
-                    )
-            await m.answer(msg, reply_markup=back_ikb(uid))
-            return
-        cur = user_currency(uid)
-        amount = convert_amount(val, cur)
-        rate = get_rate_gram() if cur == "RUB" else get_rate_gram() / get_rate_uah()
-        pending_buy[uid] = {"gram": val, "amount": amount, "currency": cur, "mode": "buy"}
-        if lang == "ru":
-            calc_text = (
-                "💎 <b>Расчёт стоимости</b>\n\n"
-                f"Количество: <b>{val} GRAM</b>\n"
-                f"Курс: 1 GRAM = {rate:.2f} {cur}\n"
-                f"К оплате: <b>{amount:.2f} {cur}</b>\n\n"
-                "Подтвердить заявку?"
-            )
-        else:
-            calc_text = (
-                "💎 <b>Розрахунок вартості</b>\n\n"
-                f"Кількість: <b>{val} GRAM</b>\n"
-                f"Курс: 1 GRAM = {rate:.2f} {cur}\n"
-                f"До сплати: <b>{amount:.2f} {cur}</b>\n\n"
-                "Підтвердити заявку?"
-            )
-        await m.answer(calc_text, reply_markup=confirm_ikb(uid))
-        return
-
-    mode = state.get("mode", "buy")
-    val, err = parse_gram(text)
     lang = user_lang(uid)
+    cur = user_currency(uid)
+    val, err = parse_gram(text)
     if val is None:
         if err == "step":
             if lang == "ru":
@@ -833,45 +717,47 @@ async def client_text_router(m: Message):
         await m.answer(msg, reply_markup=back_ikb(uid))
         return
 
-    cur = user_currency(uid)
-    amount = convert_amount(val, cur)
-    rate = get_rate_gram() if cur == "RUB" else get_rate_gram() / get_rate_uah()
+    state = pending_buy.get(uid)
+    mode = state.get("mode", "buy") if state else "buy"
+    rate = get_rate(cur)
+    amount = round(val * rate, 2)
     pending_buy[uid] = {"gram": val, "amount": amount, "currency": cur, "mode": mode}
+
     if mode == "rate":
         if lang == "ru":
-            text_out = (
+            out = (
                 "💱 <b>Результат расчёта</b>\n\n"
                 f"Количество: <b>{val} GRAM</b>\n"
-                f"Курс: 1 GRAM = {rate:.2f} {cur}\n"
-                f"Стоимость: <b>{amount:.2f} {cur}</b>\n\n"
+                f"Курс: 1 GRAM = {rate:.2f} RUB\n"
+                f"Стоимость: <b>{amount:.2f} RUB</b>\n\n"
                 "Чтобы купить — выберите «💎 Купить GRAM» в меню."
             )
         else:
-            text_out = (
+            out = (
                 "💱 <b>Результат розрахунку</b>\n\n"
                 f"Кількість: <b>{val} GRAM</b>\n"
-                f"Курс: 1 GRAM = {rate:.2f} {cur}\n"
-                f"Вартість: <b>{amount:.2f} {cur}</b>\n\n"
+                f"Курс: 1 GRAM = {rate:.2f} UAH\n"
+                f"Вартість: <b>{amount:.2f} UAH</b>\n\n"
                 "Щоб купити — оберіть «💎 Купити GRAM» у меню."
             )
-        await m.answer(text_out, reply_markup=back_ikb(uid))
         pending_buy.pop(uid, None)
+        await m.answer(out, reply_markup=back_ikb(uid))
         return
 
     if lang == "ru":
         calc_text = (
             "💎 <b>Расчёт стоимости</b>\n\n"
             f"Количество: <b>{val} GRAM</b>\n"
-            f"Курс: 1 GRAM = {rate:.2f} {cur}\n"
-            f"К оплате: <b>{amount:.2f} {cur}</b>\n\n"
+            f"Курс: 1 GRAM = {rate:.2f} RUB\n"
+            f"К оплате: <b>{amount:.2f} RUB</b>\n\n"
             "Подтвердить заявку?"
         )
     else:
         calc_text = (
             "💎 <b>Розрахунок вартості</b>\n\n"
             f"Кількість: <b>{val} GRAM</b>\n"
-            f"Курс: 1 GRAM = {rate:.2f} {cur}\n"
-            f"До сплати: <b>{amount:.2f} {cur}</b>\n\n"
+            f"Курс: 1 GRAM = {rate:.2f} UAH\n"
+            f"До сплати: <b>{amount:.2f} UAH</b>\n\n"
             "Підтвердити заявку?"
         )
     await m.answer(calc_text, reply_markup=confirm_ikb(uid))
@@ -887,7 +773,7 @@ admin_bot = Bot(
 )
 admin_dp = Dispatcher()
 
-admin_state = {}  # admin_id -> action string
+admin_state = {}
 
 
 def admin_only(func):
@@ -907,12 +793,12 @@ def admin_menu_ikb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📥 Заявки", callback_data="a_requests"),
          InlineKeyboardButton(text="👥 Пользователи", callback_data="a_users")],
-        [InlineKeyboardButton(text="📊 Статистика", callback_data="a_stats"),
-         InlineKeyboardButton(text="💱 Курс GRAM", callback_data="a_rate_gram")],
-        [InlineKeyboardButton(text="💵 Курс UAH", callback_data="a_rate_uah"),
-         InlineKeyboardButton(text="💳 Реквизиты", callback_data="a_reqs")],
-        [InlineKeyboardButton(text="📝 Тексты бота", callback_data="a_texts"),
-         InlineKeyboardButton(text="⭐ Отзывы", callback_data="a_reviews")],
+        [InlineKeyboardButton(text="📊 Статистика", callback_data="a_stats")],
+        [InlineKeyboardButton(text="💱 Курс RUB", callback_data="a_rate_rub"),
+         InlineKeyboardButton(text="💱 Курс UAH", callback_data="a_rate_uah")],
+        [InlineKeyboardButton(text="💳 Реквизиты", callback_data="a_reqs")],
+        [InlineKeyboardButton(text="📝 Тексты бота", callback_data="a_texts")],
+        [InlineKeyboardButton(text="⭐ Отзывы", callback_data="a_reviews")],
         [InlineKeyboardButton(text="📢 Канал", callback_data="a_channel"),
          InlineKeyboardButton(text="🆘 Поддержка", callback_data="a_support")],
         [InlineKeyboardButton(text="👮 Администраторы", callback_data="a_admins")],
@@ -989,7 +875,6 @@ async def admin_requests(c: CallbackQuery):
             f"{r['gram']} GRAM — {r['amount']:.2f} {r['currency']} — "
             f"<b>{r['status']}</b>"
         )
-    # Показываем список, и отдельно карточку последней заявки
     await c.message.edit_text(
         "\n".join(lines),
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
@@ -1018,7 +903,7 @@ async def admin_req_info(c: CallbackQuery):
         f"🧾 Тип: {r['type']}\n"
         f"💎 GRAM: <b>{r['gram']}</b>\n"
         f"💰 Сумма: <b>{r['amount']:.2f} {r['currency']}</b>\n"
-        f"📈 Курс GRAM: {r['rate']:.2f} RUB\n"
+        f"📈 Курс: {r['rate']:.2f} {r['currency']}\n"
         f"📌 Статус: <b>{r['status']}</b>\n"
         f"🕓 Создана: {r['created_at']}\n"
         f"🔄 Обновлена: {r['updated_at']}\n"
@@ -1031,15 +916,13 @@ async def admin_req_info(c: CallbackQuery):
     if r["receipt_file_id"]:
         try:
             await admin_bot.send_photo(
-                c.from_user.id,
-                r["receipt_file_id"],
+                c.from_user.id, r["receipt_file_id"],
                 caption=f"Чек по заявке {r['number']}",
             )
         except Exception:
             try:
                 await admin_bot.send_document(
-                    c.from_user.id,
-                    r["receipt_file_id"],
+                    c.from_user.id, r["receipt_file_id"],
                     caption=f"Чек по заявке {r['number']}",
                 )
             except Exception as e:
@@ -1059,15 +942,19 @@ async def admin_req_ok(c: CallbackQuery):
         await c.answer("Уже подтверждена", show_alert=True)
         return
     update_request_status(number, "confirmed")
-    await c.message.edit_reply_markup(reply_markup=None)
+    try:
+        await c.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
     await c.answer("Подтверждено")
     lang = user_lang(r["user_id"])
+    cur = r["currency"]
     if lang == "ru":
         msg = (
             "✅ <b>Оплата подтверждена</b>\n\n"
             f"Заявка: <code>{number}</code>\n"
             f"Количество GRAM: <b>{r['gram']}</b>\n"
-            f"Сумма: <b>{r['amount']:.2f} {r['currency']}</b>\n\n"
+            f"Сумма: <b>{r['amount']:.2f} {cur}</b>\n\n"
             "GRAM будут выданы вручную администратором в ближайшее время."
         )
     else:
@@ -1075,7 +962,7 @@ async def admin_req_ok(c: CallbackQuery):
             "✅ <b>Оплату підтверджено</b>\n\n"
             f"Заявка: <code>{number}</code>\n"
             f"Кількість GRAM: <b>{r['gram']}</b>\n"
-            f"Сума: <b>{r['amount']:.2f} {r['currency']}</b>\n\n"
+            f"Сума: <b>{r['amount']:.2f} {cur}</b>\n\n"
             "GRAM будуть видані вручну адміністратором найближчим часом."
         )
     try:
@@ -1096,7 +983,10 @@ async def admin_req_no(c: CallbackQuery):
         await c.answer("Уже отклонена", show_alert=True)
         return
     update_request_status(number, "rejected")
-    await c.message.edit_reply_markup(reply_markup=None)
+    try:
+        await c.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
     await c.answer("Отклонено")
     lang = user_lang(r["user_id"])
     if lang == "ru":
@@ -1176,12 +1066,12 @@ async def admin_stats(c: CallbackQuery):
     await c.answer()
 
 
-@admin_dp.callback_query(F.data == "a_rate_gram")
+@admin_dp.callback_query(F.data == "a_rate_rub")
 @admin_only
-async def admin_rate_gram(c: CallbackQuery):
-    admin_state[c.from_user.id] = "rate_gram"
+async def admin_rate_rub(c: CallbackQuery):
+    admin_state[c.from_user.id] = "rate_rub"
     await c.message.edit_text(
-        f"💱 Текущий курс: 1 GRAM = <b>{get_rate_gram():.2f} RUB</b>\n\n"
+        f"💱 Текущий курс: 1 GRAM = <b>{get_rate('RUB'):.2f} RUB</b>\n\n"
         "Введите новый курс (положительное число, например 90 или 87.5):",
         reply_markup=admin_back_ikb(),
     )
@@ -1193,8 +1083,8 @@ async def admin_rate_gram(c: CallbackQuery):
 async def admin_rate_uah(c: CallbackQuery):
     admin_state[c.from_user.id] = "rate_uah"
     await c.message.edit_text(
-        f"💵 Текущий курс: 1 UAH = <b>{get_rate_uah():.2f} RUB</b>\n\n"
-        "Введите новый курс (положительное число, например 2.05):",
+        f"💱 Текущий курс: 1 GRAM = <b>{get_rate('UAH'):.2f} UAH</b>\n\n"
+        "Введите новый курс (положительное число, например 45 или 47.5):",
         reply_markup=admin_back_ikb(),
     )
     await c.answer()
@@ -1248,7 +1138,7 @@ async def admin_texts(c: CallbackQuery):
 @admin_dp.callback_query(F.data.startswith("t_"))
 @admin_only
 async def admin_texts_edit(c: CallbackQuery):
-    key = c.data[2:]  # welcome_ru / welcome_ua / about_ru / about_ua
+    key = c.data[2:]
     setting_key = f"text_{key}"
     admin_state[c.from_user.id] = setting_key
     current = get_setting(setting_key, DEFAULT_SETTINGS.get(setting_key, ""))
@@ -1333,8 +1223,10 @@ async def admin_add_admin(m: Message):
     new_id = int(parts[1])
     with db() as conn:
         conn.execute("INSERT OR IGNORE INTO admins(user_id) VALUES(?)", (new_id,))
-    await m.answer(f"✅ Пользователь <code>{new_id}</code> добавлен в администраторы.",
-                   reply_markup=admin_menu_ikb())
+    await m.answer(
+        f"✅ Пользователь <code>{new_id}</code> добавлен в администраторы.",
+        reply_markup=admin_menu_ikb(),
+    )
 
 
 @admin_dp.message(Command("del_admin"))
@@ -1351,8 +1243,10 @@ async def admin_del_admin(m: Message):
     with db() as conn:
         cur = conn.execute("DELETE FROM admins WHERE user_id=?", (target,))
     if cur.rowcount:
-        await m.answer(f"✅ Администратор <code>{target}</code> удалён.",
-                       reply_markup=admin_menu_ikb())
+        await m.answer(
+            f"✅ Администратор <code>{target}</code> удалён.",
+            reply_markup=admin_menu_ikb(),
+        )
     else:
         await m.answer("Администратор не найден.")
 
@@ -1380,32 +1274,22 @@ async def admin_text_router(m: Message):
     state = admin_state.get(uid)
     text = (m.text or "").strip()
 
-    if state == "rate_gram":
+    if state in ("rate_rub", "rate_uah"):
         try:
             v = float(text.replace(",", "."))
             if v <= 0:
                 raise ValueError
         except ValueError:
-            await m.answer("Введите положительное число, например 90 или 87.5")
+            await m.answer("Введите положительное число, например 85 или 87.5")
             return
-        set_setting("rate_gram", str(v))
+        key = "rate_rub" if state == "rate_rub" else "rate_uah"
+        cur = "RUB" if state == "rate_rub" else "UAH"
+        set_setting(key, str(v))
         admin_state.pop(uid, None)
-        await m.answer(f"✅ Курс GRAM обновлён: 1 GRAM = {v:.2f} RUB",
-                       reply_markup=admin_menu_ikb())
-        return
-
-    if state == "rate_uah":
-        try:
-            v = float(text.replace(",", "."))
-            if v <= 0:
-                raise ValueError
-        except ValueError:
-            await m.answer("Введите положительное число, например 2.05")
-            return
-        set_setting("rate_uah", str(v))
-        admin_state.pop(uid, None)
-        await m.answer(f"✅ Курс UAH обновлён: 1 UAH = {v:.2f} RUB",
-                       reply_markup=admin_menu_ikb())
+        await m.answer(
+            f"✅ Курс обновлён: 1 GRAM = {v:.2f} {cur}",
+            reply_markup=admin_menu_ikb(),
+        )
         return
 
     if state == "reqs_ru":
@@ -1448,17 +1332,26 @@ async def admin_text_router(m: Message):
         await m.answer("✅ Поддержка сохранена.", reply_markup=admin_menu_ikb())
         return
 
-    await m.answer("Выберите раздел меню или отправьте /start.",
-                   reply_markup=admin_menu_ikb())
+    await m.answer(
+        "Выберите раздел меню или отправьте /start.",
+        reply_markup=admin_menu_ikb(),
+    )
 
 
 # ============================================================
-# УВЕДОМЛЕНИЯ АДМИНУ
+# УВЕДОМЛЕНИЯ
 # ============================================================
+
+def admin_ids():
+    with db() as conn:
+        ids = [row["user_id"] for row in
+               conn.execute("SELECT user_id FROM admins").fetchall()]
+    if MAIN_ADMIN_ID and MAIN_ADMIN_ID not in ids:
+        ids.append(MAIN_ADMIN_ID)
+    return ids
+
 
 async def notify_admin_new_request(number: str):
-    if not MAIN_ADMIN_ID:
-        return
     r = get_request(number)
     if not r:
         return
@@ -1469,21 +1362,16 @@ async def notify_admin_new_request(number: str):
         f"🧾 Тип: {r['type']}\n"
         f"💎 GRAM: <b>{r['gram']}</b>\n"
         f"💰 Сумма: <b>{r['amount']:.2f} {r['currency']}</b>\n"
-        f"📈 Курс GRAM: {r['rate']:.2f} RUB\n"
+        f"📈 Курс: {r['rate']:.2f} {r['currency']}\n"
         f"🕓 Создана: {r['created_at']}"
     )
-    # Рассылаем всем админам
-    with db() as conn:
-        ids = [row["user_id"] for row in conn.execute("SELECT user_id FROM admins").fetchall()]
-    if MAIN_ADMIN_ID and MAIN_ADMIN_ID not in ids:
-        ids.append(MAIN_ADMIN_ID)
-    for adm_id in ids:
+    for adm in admin_ids():
         try:
             await admin_bot.send_message(
-                adm_id, text, reply_markup=req_action_ikb(number)
+                adm, text, reply_markup=req_action_ikb(number)
             )
         except Exception as e:
-            log.warning("Не удалось уведомить админа %s: %s", adm_id, e)
+            log.warning("Не удалось уведомить админа %s: %s", adm, e)
 
 
 async def notify_admin_receipt(number: str, file_id: str, caption: str):
@@ -1496,25 +1384,21 @@ async def notify_admin_receipt(number: str, file_id: str, caption: str):
         f"💎 {r['gram']} GRAM — <b>{r['amount']:.2f} {r['currency']}</b>\n"
     )
     if caption:
-        text += f"\n💬 Комментарий клиента: {caption}"
-    with db() as conn:
-        ids = [row["user_id"] for row in conn.execute("SELECT user_id FROM admins").fetchall()]
-    if MAIN_ADMIN_ID and MAIN_ADMIN_ID not in ids:
-        ids.append(MAIN_ADMIN_ID)
-    for adm_id in ids:
+        text += f"\n💬 Комментарий: {caption}"
+    for adm in admin_ids():
         try:
             try:
                 await admin_bot.send_photo(
-                    adm_id, file_id, caption=text,
+                    adm, file_id, caption=text,
                     reply_markup=req_action_ikb(number),
                 )
             except Exception:
                 await admin_bot.send_document(
-                    adm_id, file_id, caption=text,
+                    adm, file_id, caption=text,
                     reply_markup=req_action_ikb(number),
                 )
         except Exception as e:
-            log.warning("Не удалось отправить чек админу %s: %s", adm_id, e)
+            log.warning("Не удалось отправить чек админу %s: %s", adm, e)
 
 
 # ============================================================
@@ -1525,7 +1409,7 @@ async def main():
     if not CLIENT_BOT_TOKEN or not ADMIN_BOT_TOKEN or not MAIN_ADMIN_ID:
         raise SystemExit(
             "Заполните переменные CLIENT_BOT_TOKEN, ADMIN_BOT_TOKEN и ADMIN_ID "
-            "в настройках Railway (Variables)."
+            "в настройках Railway → Variables."
         )
     init_db()
     log.info("База данных инициализирована. Запуск ботов...")
