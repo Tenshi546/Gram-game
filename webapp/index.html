@@ -9,37 +9,38 @@
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background: #080a0f;
-    color: #ffffff;
+    background: #07090e;
+    color: #fff;
     min-height: 100vh;
     padding-bottom: 100px;
     overflow-x: hidden;
     background-image:
-      radial-gradient(circle at 20% 10%, rgba(99,102,241,0.15), transparent 40%),
-      radial-gradient(circle at 80% 30%, rgba(168,85,247,0.12), transparent 40%);
+      radial-gradient(circle at 15% 10%, rgba(99,102,241,0.18), transparent 45%),
+      radial-gradient(circle at 85% 35%, rgba(168,85,247,0.15), transparent 45%),
+      radial-gradient(circle at 50% 90%, rgba(251,191,36,0.08), transparent 50%);
   }
   .top {
     position: sticky; top: 0; z-index: 50;
-    background: rgba(8,10,15,0.85);
-    backdrop-filter: blur(24px);
+    background: rgba(7,9,14,0.88);
+    backdrop-filter: blur(28px);
     padding: 16px 18px;
     display: flex; justify-content: space-between; align-items: center;
-    border-bottom: 1px solid rgba(255,255,255,0.06);
+    border-bottom: 1px solid rgba(255,255,255,0.07);
   }
   .brand {
-    font-weight: 900; font-size: 20px; letter-spacing: 2px;
+    font-weight: 900; font-size: 21px; letter-spacing: 2.5px;
     background: linear-gradient(135deg, #818cf8, #c084fc, #fbbf24);
     -webkit-background-clip: text; background-clip: text;
     -webkit-text-fill-color: transparent;
   }
   .balance-box {
-    background: linear-gradient(135deg, #171a24, #101219);
-    border: 1px solid rgba(251,191,36,0.25);
-    padding: 8px 16px; border-radius: 16px;
+    background: linear-gradient(135deg, #1a1e2a, #0f1219);
+    border: 1px solid rgba(251,191,36,0.3);
+    padding: 9px 16px; border-radius: 16px;
     display: flex; align-items: center; gap: 8px;
-    box-shadow: 0 4px 20px rgba(251,191,36,0.12);
+    box-shadow: 0 6px 24px rgba(251,191,36,0.15);
   }
-  .balance-box .val { font-weight: 800; font-size: 17px; color: #fbbf24; }
+  .balance-box .val { font-weight: 900; font-size: 18px; color: #fbbf24; }
 
   .tabs {
     display: flex; gap: 8px; padding: 16px 18px 8px;
@@ -47,18 +48,18 @@
   }
   .tabs::-webkit-scrollbar { display: none; }
   .tab {
-    background: #131620; color: #8b93a7;
+    background: #12151f; color: #8b93a7;
     padding: 11px 20px; border-radius: 16px;
-    font-weight: 700; font-size: 14px;
+    font-weight: 800; font-size: 14px;
     white-space: nowrap; cursor: pointer;
-    border: 1px solid rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.06);
     transition: all 0.25s;
   }
   .tab.active {
     background: linear-gradient(135deg, #6366f1, #a855f7);
     color: #fff;
-    border-color: rgba(255,255,255,0.15);
-    box-shadow: 0 6px 20px rgba(139,92,246,0.4);
+    border-color: rgba(255,255,255,0.2);
+    box-shadow: 0 6px 22px rgba(139,92,246,0.45);
     transform: translateY(-1px);
   }
   .section { padding: 14px 18px; display: none; animation: fadeIn 0.3s ease; }
@@ -70,42 +71,37 @@
     display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px;
   }
   .case-card {
-    background: linear-gradient(160deg, #171b26, #11141c);
+    background: linear-gradient(165deg, #171b27, #0f1219);
     border-radius: 20px; padding: 20px 14px;
-    cursor: pointer; border: 1px solid rgba(255,255,255,0.07);
+    cursor: pointer; border: 1px solid rgba(255,255,255,0.08);
     position: relative; overflow: hidden;
     transition: all 0.25s;
-  }
-  .case-card::before {
-    content: ''; position: absolute; inset: 0;
-    background: radial-gradient(circle at 50% 0%, rgba(255,255,255,0.08), transparent 60%);
-    opacity: 0; transition: opacity 0.25s;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.3);
   }
   .case-card:active { transform: scale(0.96); }
-  .case-card:active::before { opacity: 1; }
   .case-card .glow {
     position: absolute; top: -40px; right: -40px;
-    width: 120px; height: 120px; border-radius: 50%;
-    filter: blur(45px); opacity: 0.6;
+    width: 130px; height: 130px; border-radius: 50%;
+    filter: blur(50px); opacity: 0.65;
   }
   .case-card .emoji {
-    font-size: 46px; margin-bottom: 10px; display: block;
-    filter: drop-shadow(0 4px 12px rgba(0,0,0,0.4));
+    font-size: 48px; margin-bottom: 10px; display: block;
+    filter: drop-shadow(0 4px 14px rgba(0,0,0,0.45));
     transition: transform 0.25s;
   }
-  .case-card:active .emoji { transform: scale(1.1); }
+  .case-card:active .emoji { transform: scale(1.12); }
   .case-card .name { font-weight: 800; font-size: 15px; margin-bottom: 4px; }
-  .case-card .price { font-size: 13px; color: #fbbf24; font-weight: 800; }
+  .case-card .price { font-size: 13px; color: #fbbf24; font-weight: 900; }
 
-  /* МОДАЛКА КЕЙСА + ЛЕНТА ПРОКРУТКИ */
+  /* МОДАЛКА + РУЛЕТКА */
   .modal-back {
-    position: fixed; inset: 0; background: rgba(0,0,0,0.8);
+    position: fixed; inset: 0; background: rgba(0,0,0,0.82);
     display: none; align-items: flex-end; z-index: 100;
-    backdrop-filter: blur(4px);
+    backdrop-filter: blur(6px);
   }
   .modal-back.show { display: flex; }
   .modal {
-    background: linear-gradient(180deg, #161a25, #0f1219);
+    background: linear-gradient(180deg, #161a26, #0e1118);
     width: 100%; border-radius: 28px 28px 0 0;
     padding: 22px 18px 30px; max-height: 88vh; overflow-y: auto;
     animation: slideUp 0.35s cubic-bezier(0.2, 0.9, 0.3, 1);
@@ -113,27 +109,27 @@
   }
   @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
   .modal h2 { font-size: 20px; margin-bottom: 4px; font-weight: 800; }
-  .modal .price-tag { color: #fbbf24; font-weight: 800; margin-bottom: 16px; font-size: 15px; }
+  .modal .price-tag { color: #fbbf24; font-weight: 900; margin-bottom: 16px; font-size: 16px; }
 
-  /* Лента рулетки кейсов */
   .roulette-wrap {
-    position: relative; height: 140px; margin: 18px 0;
-    background: #0c0f16; border-radius: 16px; overflow: hidden;
+    position: relative; height: 150px; margin: 18px 0;
+    background: #0b0e15; border-radius: 18px; overflow: hidden;
     border: 1px solid rgba(255,255,255,0.08);
+    box-shadow: inset 0 0 30px rgba(0,0,0,0.6);
   }
   .roulette-line {
     position: absolute; left: 50%; top: 0; bottom: 0; width: 2px;
     background: linear-gradient(180deg, #fbbf24, #f59e0b);
     transform: translateX(-50%); z-index: 5;
-    box-shadow: 0 0 12px #fbbf24;
+    box-shadow: 0 0 14px #fbbf24;
   }
   .roulette-line::before {
     content: '▼'; position: absolute; top: -2px; left: 50%;
-    transform: translateX(-50%); color: #fbbf24; font-size: 14px;
+    transform: translateX(-50%); color: #fbbf24; font-size: 15px;
   }
   .roulette-line::after {
     content: '▲'; position: absolute; bottom: -2px; left: 50%;
-    transform: translateX(-50%); color: #fbbf24; font-size: 14px;
+    transform: translateX(-50%); color: #fbbf24; font-size: 15px;
   }
   .roulette-track {
     display: flex; gap: 10px; position: absolute; top: 50%;
@@ -141,26 +137,22 @@
     will-change: transform;
   }
   .roulette-item {
-    width: 96px; height: 96px; flex-shrink: 0;
-    border-radius: 14px; background: #171b26;
+    width: 100px; height: 100px; flex-shrink: 0;
+    border-radius: 16px; background: #171b26;
     display: flex; flex-direction: column; align-items: center;
     justify-content: center; gap: 4px;
-    border: 1px solid rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.08);
     font-size: 12px; font-weight: 700; color: #cbd5e1;
   }
-  .roulette-item.win { border-color: #fbbf24; background: #211a10; color: #fbbf24; }
-  .roulette-item .item-icon { font-size: 30px; }
-  .roulette-item .item-val { font-size: 13px; font-weight: 800; }
-  .roulette-result {
-    text-align: center; font-size: 18px; font-weight: 800;
-    margin: 12px 0; min-height: 26px;
-  }
+  .roulette-item.win { border-color: #fbbf24; background: #221a10; color: #fbbf24; box-shadow: 0 0 20px rgba(251,191,36,0.4); }
+  .roulette-item .item-icon { font-size: 32px; }
+  .roulette-item .item-val { font-size: 14px; font-weight: 800; }
+  .roulette-result { text-align: center; font-size: 18px; font-weight: 800; margin: 12px 0; min-height: 26px; }
 
   /* МИНЁР */
-  .mines-controls { margin-bottom: 14px; }
-  .field-label { display: block; font-size: 12px; color: #8b93a7; margin-bottom: 6px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+  .field-label { display: block; font-size: 12px; color: #8b93a7; margin-bottom: 6px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; }
   .inp, .sel {
-    width: 100%; padding: 14px 16px; border-radius: 14px;
+    width: 100%; padding: 15px 16px; border-radius: 14px;
     background: #141822; border: 1px solid rgba(255,255,255,0.09);
     color: #fff; font-size: 16px; margin-bottom: 12px; font-weight: 600;
     outline: none; transition: border-color 0.2s;
@@ -171,10 +163,10 @@
     margin-top: 14px;
   }
   .mine-cell {
-    aspect-ratio: 1; background: linear-gradient(160deg, #1a1f2c, #12151e);
+    aspect-ratio: 1; background: linear-gradient(160deg, #1b2030, #11141d);
     border-radius: 16px; display: flex; align-items: center; justify-content: center;
     font-size: 26px; cursor: pointer;
-    border: 1px solid rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.08);
     transition: all 0.15s;
     user-select: none;
   }
@@ -183,7 +175,7 @@
     background: linear-gradient(160deg, #064e3b, #022c22);
     border-color: #10b981;
     animation: pop 0.2s ease;
-    box-shadow: 0 0 16px rgba(16,185,129,0.25);
+    box-shadow: 0 0 18px rgba(16,185,129,0.3);
   }
   .mine-cell.bomb {
     background: linear-gradient(160deg, #7f1d1d, #450a0a);
@@ -196,107 +188,84 @@
   .mines-info {
     margin-top: 14px; padding: 14px 16px; background: #141822;
     border-radius: 16px; display: flex; justify-content: space-between;
-    font-size: 13px; border: 1px solid rgba(255,255,255,0.06);
-    gap: 8px;
+    font-size: 13px; border: 1px solid rgba(255,255,255,0.07); gap: 8px;
   }
   .mines-info > div { text-align: center; flex: 1; }
-  .mines-info .val { font-weight: 800; color: #fbbf24; display: block; margin-top: 2px; font-size: 15px; }
+  .mines-info .val { font-weight: 900; color: #fbbf24; display: block; margin-top: 2px; font-size: 16px; }
 
   /* АПГРЕЙДЕР */
-  .upg-controls { margin-bottom: 12px; }
-  .upg-presets {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px;
-  }
+  .upg-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
   .upg-preset {
     background: #141822; border: 1px solid rgba(255,255,255,0.08);
     padding: 11px 6px; border-radius: 13px; color: #cbd5e1;
-    font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.2s;
+    font-size: 13px; font-weight: 800; cursor: pointer; transition: all 0.2s;
   }
   .upg-preset.active {
     background: linear-gradient(135deg, #6366f1, #a855f7);
     color: #fff; border-color: transparent;
-    box-shadow: 0 4px 16px rgba(139,92,246,0.4);
+    box-shadow: 0 4px 18px rgba(139,92,246,0.45);
   }
-  .upg-info {
-    display: flex; justify-content: space-between; padding: 4px 0 14px;
-    font-size: 14px; color: #8b93a7; font-weight: 600;
-  }
-  .upg-info .val { color: #fbbf24; font-weight: 800; }
+  .upg-info { display: flex; justify-content: space-between; padding: 4px 0 14px; font-size: 14px; color: #8b93a7; font-weight: 700; }
+  .upg-info .val { color: #fbbf24; font-weight: 900; }
 
-  /* КОЛЕСО АПГРЕЙДЕРА: СТРЕЛКА КРУТИТСЯ, КОЛЕСО НЕПОДВИЖНО */
-  .upg-wheel-wrap {
-    position: relative; width: 270px; height: 270px; margin: 18px auto;
-  }
+  .upg-wheel-wrap { position: relative; width: 270px; height: 270px; margin: 18px auto; }
   .upg-wheel {
     width: 100%; height: 100%; border-radius: 50%;
     background: conic-gradient(#ef4444 0deg var(--win-deg, 180deg), #1c202b var(--win-deg, 180deg) 360deg);
     position: relative;
-    box-shadow: 0 10px 40px rgba(0,0,0,0.5), inset 0 0 0 2px rgba(255,255,255,0.08);
+    box-shadow: 0 14px 50px rgba(0,0,0,0.6), inset 0 0 0 2px rgba(255,255,255,0.08);
   }
   .upg-wheel::after {
     content: ''; position: absolute; inset: 16px;
-    background: radial-gradient(circle, #1a1e2a, #10131b);
+    background: radial-gradient(circle, #1a1e2a, #0f1219);
     border-radius: 50%;
-    box-shadow: inset 0 4px 20px rgba(0,0,0,0.6);
+    box-shadow: inset 0 4px 24px rgba(0,0,0,0.7);
   }
   .upg-center {
     position: absolute; inset: 0; display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    z-index: 4; pointer-events: none;
+    align-items: center; justify-content: center; z-index: 4; pointer-events: none;
   }
-  .upg-center .big { font-size: 28px; font-weight: 900; color: #fff; }
-  .upg-center .sub { font-size: 12px; color: #8b93a7; font-weight: 600; margin-top: 2px; }
-  /* Стрелка-указатель, которая вращается */
+  .upg-center .big { font-size: 32px; font-weight: 900; color: #fff; }
+  .upg-center .sub { font-size: 13px; color: #8b93a7; font-weight: 700; margin-top: 2px; }
   .upg-arrow-wrap {
     position: absolute; inset: 0; z-index: 6; pointer-events: none;
-    transition: transform 0s;
     will-change: transform;
   }
   .upg-arrow {
     position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
-    width: 0; height: 0; border-left: 14px solid transparent;
-    border-right: 14px solid transparent; border-top: 28px solid #fbbf24;
-    filter: drop-shadow(0 0 8px rgba(251,191,36,0.8));
+    width: 0; height: 0; border-left: 15px solid transparent;
+    border-right: 15px solid transparent; border-top: 30px solid #fbbf24;
+    filter: drop-shadow(0 0 10px rgba(251,191,36,0.85));
   }
   .upg-arrow::after {
-    content: ''; position: absolute; top: -34px; left: 50%;
-    transform: translateX(-50%); width: 6px; height: 6px;
-    background: #fbbf24; border-radius: 50%;
-    box-shadow: 0 0 10px #fbbf24;
+    content: ''; position: absolute; top: -36px; left: 50%;
+    transform: translateX(-50%); width: 7px; height: 7px;
+    background: #fbbf24; border-radius: 50%; box-shadow: 0 0 12px #fbbf24;
   }
 
   /* КНОПКИ */
   .btn {
-    width: 100%; padding: 16px; border-radius: 16px; border: none;
-    font-size: 16px; font-weight: 800; cursor: pointer;
+    width: 100%; padding: 17px; border-radius: 16px; border: none;
+    font-size: 16px; font-weight: 900; cursor: pointer;
     background: linear-gradient(135deg, #6366f1, #a855f7);
     color: #fff; margin-top: 12px;
     transition: all 0.2s;
-    box-shadow: 0 6px 20px rgba(99,102,241,0.35);
-    letter-spacing: 0.3px;
+    box-shadow: 0 8px 24px rgba(99,102,241,0.4);
+    letter-spacing: 0.4px;
   }
   .btn:active { transform: scale(0.97); }
-  .btn.green {
-    background: linear-gradient(135deg, #10b981, #059669);
-    box-shadow: 0 6px 20px rgba(16,185,129,0.35);
-  }
-  .btn.red {
-    background: linear-gradient(135deg, #ef4444, #dc2626);
-    box-shadow: 0 6px 20px rgba(239,68,68,0.35);
-  }
-  .btn.dark {
-    background: #1a1f2c; color: #8b93a7; box-shadow: none;
-    border: 1px solid rgba(255,255,255,0.08);
-  }
+  .btn.green { background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 8px 24px rgba(16,185,129,0.4); }
+  .btn.red { background: linear-gradient(135deg, #ef4444, #dc2626); box-shadow: 0 8px 24px rgba(239,68,68,0.4); }
+  .btn.dark { background: #1a1f2c; color: #8b93a7; box-shadow: none; border: 1px solid rgba(255,255,255,0.08); }
   .btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
 
   .toast {
     position: fixed; bottom: 110px; left: 50%; transform: translateX(-50%) translateY(20px);
-    background: rgba(20,24,34,0.96); color: #fff; padding: 13px 24px;
-    border-radius: 16px; font-size: 14px; font-weight: 700;
+    background: rgba(20,24,34,0.97); color: #fff; padding: 14px 26px;
+    border-radius: 16px; font-size: 14px; font-weight: 800;
     z-index: 200; opacity: 0; transition: all 0.3s;
-    border: 1px solid rgba(255,255,255,0.12);
-    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: 0 12px 34px rgba(0,0,0,0.55);
     backdrop-filter: blur(10px);
     max-width: 90%; text-align: center;
   }
@@ -319,27 +288,23 @@
   <div class="tab" data-tab="upgrade">📈 Апгрейдер</div>
 </div>
 
-<!-- КЕЙСЫ -->
 <div class="section active" id="sec-cases">
   <div class="cases-grid" id="cases-grid"></div>
 </div>
 
-<!-- МИНЁР -->
 <div class="section" id="sec-mines">
-  <div class="mines-controls">
-    <label class="field-label">Ставка (GRAM)</label>
-    <input class="inp" type="number" id="mines-bet" min="0.5" max="250" step="0.1" value="1" placeholder="Например 1.5">
-    <label class="field-label">Количество мин (3–8)</label>
-    <select class="sel" id="mines-count">
-      <option value="3">3 мины</option>
-      <option value="4">4 мины</option>
-      <option value="5">5 мин</option>
-      <option value="6">6 мин</option>
-      <option value="7">7 мин</option>
-      <option value="8">8 мин</option>
-    </select>
-    <button class="btn" id="mines-start">▶️ Начать игру</button>
-  </div>
+  <label class="field-label">Ставка (GRAM)</label>
+  <input class="inp" type="number" id="mines-bet" min="0.5" max="250" step="0.1" value="1">
+  <label class="field-label">Количество мин (3–8)</label>
+  <select class="sel" id="mines-count">
+    <option value="3">3 мины</option>
+    <option value="4">4 мины</option>
+    <option value="5">5 мин</option>
+    <option value="6">6 мин</option>
+    <option value="7">7 мин</option>
+    <option value="8">8 мин</option>
+  </select>
+  <button class="btn" id="mines-start">▶️ Начать игру</button>
   <div class="mines-grid" id="mines-grid"></div>
   <div class="mines-info" id="mines-info" style="display:none;">
     <div>Открыто<span class="val" id="mines-opened">0</span></div>
@@ -349,25 +314,22 @@
   <button class="btn green" id="mines-cashout" style="display:none;">💰 Забрать выигрыш</button>
 </div>
 
-<!-- АПГРЕЙДЕР -->
 <div class="section" id="sec-upgrade">
-  <div class="upg-controls">
-    <label class="field-label">Ставка (GRAM)</label>
-    <input class="inp" type="number" id="upg-bet" min="0.5" step="0.1" value="1" placeholder="Например 1.5">
-    <label class="field-label">Целевой выигрыш (GRAM)</label>
-    <input class="inp" type="number" id="upg-win" min="0.5" step="0.1" value="2" placeholder="Например 2">
-    <div class="upg-presets">
-      <div class="upg-preset" data-chance="25">25%</div>
-      <div class="upg-preset" data-chance="33">33%</div>
-      <div class="upg-preset active" data-chance="50">50%</div>
-      <div class="upg-preset" data-chance="75">75%</div>
-    </div>
-    <div class="upg-info">
-      <span>Шанс победы: <span class="val" id="upg-chance-display">50%</span></span>
-      <span>Выигрыш: <span class="val" id="upg-win-display">2.00</span></span>
-    </div>
-    <button class="btn" id="upg-spin">🎡 Крутить</button>
+  <label class="field-label">Ставка (GRAM)</label>
+  <input class="inp" type="number" id="upg-bet" min="0.5" step="0.1" value="1">
+  <label class="field-label">Целевой выигрыш (GRAM)</label>
+  <input class="inp" type="number" id="upg-win" min="0.5" step="0.1" value="2">
+  <div class="upg-presets">
+    <div class="upg-preset" data-chance="25">25%</div>
+    <div class="upg-preset" data-chance="33">33%</div>
+    <div class="upg-preset active" data-chance="50">50%</div>
+    <div class="upg-preset" data-chance="75">75%</div>
   </div>
+  <div class="upg-info">
+    <span>Шанс победы: <span class="val" id="upg-chance-display">50%</span></span>
+    <span>Выигрыш: <span class="val" id="upg-win-display">2.00</span></span>
+  </div>
+  <button class="btn" id="upg-spin">🎡 Крутить</button>
   <div class="upg-wheel-wrap">
     <div class="upg-wheel" id="upg-wheel"></div>
     <div class="upg-arrow-wrap" id="upg-arrow-wrap">
@@ -380,7 +342,6 @@
   </div>
 </div>
 
-<!-- МОДАЛКА КЕЙСА -->
 <div class="modal-back" id="case-modal">
   <div class="modal">
     <h2 id="modal-title">Кейс</h2>
@@ -416,10 +377,11 @@ let minesOpened = [];
 let minesBet = 0;
 let minesCount = 0;
 let minesMultiplier = 1;
+let minesBusy = false;
 
 // Апгрейдер
 let upgSpinning = false;
-let upgFinalAngle = 0;
+let upgLastAngle = 0;
 
 const API = window.location.origin;
 const MAX_UPG_CHANCE = 80; // максимум 80%
@@ -508,15 +470,19 @@ document.getElementById('modal-close').onclick = () => {
   document.getElementById('case-modal').classList.remove('show');
 };
 
-function buildRouletteItems(c, winner, count = 40) {
-  // Генерируем ленту из возможных дропов, вставляем победителя в центр
+function buildRouletteItems(c, winner, count = 50) {
   const dropsList = c.drops.map(d => d.win);
   const items = [];
   for (let i = 0; i < count; i++) {
     if (i === Math.floor(count / 2)) {
       items.push(winner);
     } else {
-      items.push(dropsList[Math.floor(Math.random() * dropsList.length)]);
+      // чуть реже нули, чтобы лента выглядела приятнее
+      let val = dropsList[Math.floor(Math.random() * dropsList.length)];
+      if (val === 0 && Math.random() < 0.4) {
+        val = dropsList[Math.floor(Math.random() * dropsList.length)];
+      }
+      items.push(val);
     }
   }
   return items;
@@ -535,7 +501,6 @@ document.getElementById('modal-buy').onclick = async () => {
     balance = res.balance;
     updateBalance();
 
-    // Показываем ленту прокрутки
     const wrap = document.getElementById('roulette-wrap');
     const track = document.getElementById('roulette-track');
     const result = document.getElementById('roulette-result');
@@ -547,44 +512,36 @@ document.getElementById('modal-buy').onclick = async () => {
     track.style.transition = 'none';
     track.style.transform = 'translateX(0px)';
 
-    const itemWidth = 96 + 10; // 96px + gap 10px
-    items.forEach((val, idx) => {
+    const itemWidth = 100 + 10; // 100px + gap 10px
+    items.forEach((val) => {
       const item = document.createElement('div');
       item.className = 'roulette-item';
       item.innerHTML = `
-        <div class="item-icon">🎁</div>
+        <div class="item-icon">${val === 0 ? '💨' : '🎁'}</div>
         <div class="item-val">${val} GRAM</div>
       `;
       track.appendChild(item);
     });
 
-    // Центр ленты
     const centerIndex = Math.floor(items.length / 2);
     const wrapWidth = wrap.clientWidth;
     const targetOffset = centerIndex * itemWidth + itemWidth / 2 - wrapWidth / 2;
-
-    // Небольшая случайная погрешность в пределах половины предмета
-    const jitter = (Math.random() - 0.5) * (itemWidth * 0.6);
+    const jitter = (Math.random() - 0.5) * (itemWidth * 0.55);
     const finalOffset = targetOffset + jitter;
 
-    // Запуск анимации
     requestAnimationFrame(() => {
-      track.style.transition = 'transform 4s cubic-bezier(0.15, 0.85, 0.25, 1)';
+      track.style.transition = 'transform 6.5s cubic-bezier(0.12, 0.82, 0.2, 1)';
       track.style.transform = `translateX(-${finalOffset}px)`;
     });
 
-    // Через 4 секунды подсвечиваем победителя
     setTimeout(() => {
-      const winIndex = centerIndex;
       const children = track.children;
-      if (children[winIndex]) {
-        children[winIndex].classList.add('win');
-      }
+      if (children[centerIndex]) children[centerIndex].classList.add('win');
       result.innerHTML = res.win > 0
         ? `🎉 Выигрыш: <span style="color:#fbbf24">${res.win} GRAM</span>`
         : `😔 Пусто. Попробуйте ещё раз.`;
       btn.disabled = false;
-    }, 4200);
+    }, 6700);
 
   } catch (e) {
     toast('Ошибка');
@@ -593,6 +550,22 @@ document.getElementById('modal-buy').onclick = async () => {
 };
 
 // ---------- МИНЁР ----------
+const MINES_TABLE = {
+  3: [1.13, 1.27, 1.39, 1.46, 1.58, 1.71, 1.85, 2.00, 2.20, 2.45, 2.75, 3.10, 3.55],
+  4: [1.19, 1.37, 1.54, 1.68, 1.85, 2.05, 2.30, 2.60, 2.95, 3.40, 3.95, 4.65, 5.60],
+  5: [1.23, 1.43, 1.64, 1.82, 2.05, 2.30, 2.60, 2.98, 3.45, 4.05, 4.85, 5.90, 7.40],
+  6: [1.28, 1.52, 1.75, 1.98, 2.25, 2.55, 2.92, 3.38, 3.95, 4.70, 5.70, 7.10, 9.10],
+  7: [1.33, 1.60, 1.88, 2.18, 2.50, 2.88, 3.35, 3.95, 4.72, 5.75, 7.20, 9.30, 12.50],
+  8: [1.37, 1.80, 2.60, 3.05, 3.70, 4.55, 5.70, 7.30, 9.60, 13.00, 18.00, 26.00, 39.00],
+};
+
+function getMinesMult(mines, openedCount) {
+  const arr = MINES_TABLE[mines] || MINES_TABLE[3];
+  if (openedCount <= 0) return 1.0;
+  const idx = Math.min(openedCount - 1, arr.length - 1);
+  return arr[idx];
+}
+
 document.getElementById('mines-start').onclick = () => {
   const bet = parseFloat(document.getElementById('mines-bet').value);
   const cnt = parseInt(document.getElementById('mines-count').value);
@@ -606,7 +579,6 @@ document.getElementById('mines-start').onclick = () => {
   minesOpened = [];
   minesMultiplier = 1;
 
-  // Генерируем поле локально для отображения
   minesField = Array(16).fill(false);
   const indices = [...Array(16).keys()];
   indices.sort(() => Math.random() - 0.5);
@@ -618,6 +590,7 @@ document.getElementById('mines-start').onclick = () => {
   document.getElementById('mines-opened').textContent = '0';
   document.getElementById('mines-mult').textContent = '1.00x';
   document.getElementById('mines-win').textContent = '0.00';
+  document.getElementById('mines-start').disabled = true;
 };
 
 function renderMinesGrid() {
@@ -630,15 +603,6 @@ function renderMinesGrid() {
     cell.onclick = () => openMineCell(i, cell);
     grid.appendChild(cell);
   }
-}
-
-function calcMinesMultiplier(mines, openedCount) {
-  const safe = 16 - mines;
-  let mult = 1.0;
-  for (let i = 0; i < openedCount; i++) {
-    mult *= (safe - i) / (16 - i - 1);
-  }
-  return Math.round(mult * 0.95 * 100) / 100;
 }
 
 function openMineCell(i, cell) {
@@ -655,7 +619,7 @@ function openMineCell(i, cell) {
   cell.textContent = '💎';
   minesOpened.push(i);
 
-  minesMultiplier = calcMinesMultiplier(minesCount, minesOpened.length);
+  minesMultiplier = getMinesMult(minesCount, minesOpened.length);
   document.getElementById('mines-opened').textContent = minesOpened.length;
   document.getElementById('mines-mult').textContent = minesMultiplier.toFixed(2) + 'x';
   document.getElementById('mines-win').textContent = (minesBet * minesMultiplier).toFixed(2);
@@ -665,6 +629,8 @@ function endMines(win) {
   minesActive = false;
   document.querySelectorAll('.mine-cell').forEach(c => c.classList.add('disabled'));
   document.getElementById('mines-cashout').style.display = 'none';
+  document.getElementById('mines-start').disabled = false;
+
   if (win) {
     const total = minesBet * minesMultiplier;
     balance += total;
@@ -686,6 +652,7 @@ document.getElementById('mines-cashout').onclick = () => {
 // ---------- АПГРЕЙДЕР ----------
 document.querySelectorAll('.upg-preset').forEach(el => {
   el.onclick = () => {
+    if (upgSpinning) return;
     document.querySelectorAll('.upg-preset').forEach(x => x.classList.remove('active'));
     el.classList.add('active');
     const chance = parseInt(el.dataset.chance);
@@ -718,7 +685,7 @@ function updateUpgDisplay() {
 document.getElementById('upg-bet').oninput = updateUpgDisplay;
 document.getElementById('upg-win').oninput = updateUpgDisplay;
 
-document.getElementById('upg-spin').onclick = async () => {
+document.getElementById('upg-spin').onclick = () => {
   if (upgSpinning) return;
   const bet = parseFloat(document.getElementById('upg-bet').value) || 0;
   const win = parseFloat(document.getElementById('upg-win').value) || 0;
@@ -733,41 +700,47 @@ document.getElementById('upg-spin').onclick = async () => {
     return;
   }
 
-  const chance = Math.min(MAX_UPG_CHANCE, rawChance);
-  const winDeg = chance / 100 * 360;
+  // Скрытый дом-эдж: реальный шанс на 12% ниже отображаемого
+  const realChance = Math.min(MAX_UPG_CHANCE, rawChance * 0.88);
+  const winDeg = rawChance / 100 * 360;
 
   upgSpinning = true;
+  document.getElementById('upg-spin').disabled = true;
   const arrowWrap = document.getElementById('upg-arrow-wrap');
   const centerIcon = document.getElementById('upg-center-icon');
   const centerSub = document.getElementById('upg-center-sub');
   centerIcon.textContent = '⏳';
   centerSub.textContent = 'Крутится...';
 
-  // Определяем результат локально (можно перенести на сервер /api/upgrade/spin)
   const roll = Math.random() * 100;
-  const isWin = roll < chance;
+  const isWin = roll < realChance;
 
-  // Стрелка крутится ВОКРУГ колеса:
-  // Колесо неподвижно, выигрышный сектор = от 0 до winDeg (вверху).
-  // Стрелка вращается: если выигрыш — останавливаем в пределах 0..winDeg.
-  // Если проигрыш — в пределах winDeg..360.
   let finalAngle;
   if (isWin) {
-    finalAngle = Math.random() * winDeg;
+    finalAngle = Math.random() * (winDeg * 0.85);
   } else {
-    finalAngle = winDeg + Math.random() * (360 - winDeg);
+    // «Почти победа» — иногда останавливается на 3-5% дальше победного сектора
+    if (Math.random() < 0.15) {
+      finalAngle = winDeg + (3 + Math.random() * 2) / 100 * 360;
+      if (finalAngle > 359) finalAngle = 359;
+    } else {
+      finalAngle = winDeg + Math.random() * (360 - winDeg);
+    }
   }
 
-  // Несколько полных оборотов + финальный угол
-  const spins = 5 + Math.floor(Math.random() * 3);
-  const totalAngle = spins * 360 + finalAngle;
+  const spins = 6 + Math.floor(Math.random() * 3);
+  const baseAngle = upgLastAngle - (upgLastAngle % 360);
+  const totalAngle = baseAngle + spins * 360 + finalAngle;
+  upgLastAngle = totalAngle;
 
   arrowWrap.style.transition = 'none';
-  arrowWrap.style.transform = 'rotate(0deg)';
+  arrowWrap.style.transform = `rotate(${baseAngle}deg)`;
 
   requestAnimationFrame(() => {
-    arrowWrap.style.transition = 'transform 5s cubic-bezier(0.15, 0.85, 0.25, 1)';
-    arrowWrap.style.transform = `rotate(${totalAngle}deg)`;
+    requestAnimationFrame(() => {
+      arrowWrap.style.transition = 'transform 6.5s cubic-bezier(0.12, 0.82, 0.2, 1)';
+      arrowWrap.style.transform = `rotate(${totalAngle}deg)`;
+    });
   });
 
   setTimeout(() => {
@@ -785,15 +758,13 @@ document.getElementById('upg-spin').onclick = async () => {
       toast(`😔 Поражение. -${bet.toFixed(2)} GRAM`);
     }
     upgSpinning = false;
+    document.getElementById('upg-spin').disabled = false;
 
     setTimeout(() => {
-      // Возвращаем стрелку в исходное положение для следующей игры
-      arrowWrap.style.transition = 'none';
-      arrowWrap.style.transform = 'rotate(0deg)';
       centerIcon.textContent = '🎡';
       centerSub.textContent = 'Готов';
     }, 1800);
-  }, 5100);
+  }, 6700);
 };
 
 // ---------- ВКЛАДКИ ----------
@@ -811,5 +782,65 @@ loadMe();
 loadCases();
 updateUpgDisplay();
 </script>
+
+<!-- === КОНЕЦ ЧАСТИ 2 === -->
+ <script>
+// ============================================================
+// ЧАСТЬ 3 — ДОПОЛНИТЕЛЬНАЯ ЛОГИКА КЕЙСОВ (КРУПНЫЕ ПРИЗЫ)
+// ============================================================
+
+(function() {
+  // Переопределяем сборку ленты: добавляем "крупные" призы с шансом ~5%
+  // и делаем так, чтобы 0 выпадал реже в визуальной ленте.
+  const origBuild = window.buildRouletteItems;
+  window.buildRouletteItems = function(c, winner, count = 50) {
+    const dropsList = c.drops.map(d => d.win);
+    const maxDrop = Math.max(...dropsList);
+    const items = [];
+
+    for (let i = 0; i < count; i++) {
+      if (i === Math.floor(count / 2)) {
+        items.push(winner);
+        continue;
+      }
+      // Визуально: 5% — крупный приз, 15% — 0, остальное — обычные
+      const r = Math.random();
+      if (r < 0.05 && maxDrop > 0) {
+        items.push(maxDrop);
+      } else if (r < 0.20) {
+        items.push(0);
+      } else {
+        const nonZero = dropsList.filter(v => v > 0);
+        if (nonZero.length === 0) {
+          items.push(0);
+        } else {
+          items.push(nonZero[Math.floor(Math.random() * nonZero.length)]);
+        }
+      }
+    }
+    return items;
+  };
+
+  // Подсвечиваем крупные призы в ленте (добавляем класс)
+  const origAppend = Element.prototype.appendChild;
+  Element.prototype.appendChild = function(child) {
+    if (child && child.classList && child.classList.contains('roulette-item')) {
+      const valEl = child.querySelector('.item-val');
+      if (valEl) {
+        const val = parseFloat(valEl.textContent);
+        if (val >= 10) {
+          child.style.borderColor = '#a855f7';
+          child.style.boxShadow = '0 0 18px rgba(168,85,247,0.5)';
+        } else if (val >= 5) {
+          child.style.borderColor = '#6366f1';
+        }
+      }
+    }
+    return origAppend.call(this, child);
+  };
+})();
+</script>
+
 </body>
 </html>
+ 
