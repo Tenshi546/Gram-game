@@ -22,10 +22,11 @@ from aiogram.client.default import DefaultBotProperties
 # ============================================================
 # НАСТРОЙКИ — ВПИШИТЕ СВОИ ЗНАЧЕНИЯ ЗДЕСЬ
 # ============================================================
+import os as _os
 
-CLIENT_BOT_TOKEN = ""   # токен клиентского бота от BotFather
-ADMIN_BOT_TOKEN = ""    # токен админ-бота от BotFather
-ADMIN_ID = 0            # ваш Telegram ID (число, узнать у @userinfobot)
+CLIENT_BOT_TOKEN = _os.getenv("CLIENT_BOT_TOKEN", "")
+ADMIN_BOT_TOKEN  = _os.getenv("ADMIN_BOT_TOKEN", "")
+ADMIN_ID         = int(_os.getenv("ADMIN_ID", "0"))
 
 # ============================================================
 # КОНСТАНТЫ
