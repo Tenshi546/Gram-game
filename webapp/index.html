@@ -78,7 +78,6 @@
   .section.active { display: block; }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
-  /* КЕЙСЫ */
   .cases-grid {
     display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px;
   }
@@ -114,7 +113,6 @@
   .case-card .name { font-weight: 800; font-size: 15px; margin-bottom: 5px; letter-spacing: 0.3px; }
   .case-card .price { font-size: 13px; color: #fbbf24; font-weight: 900; letter-spacing: 0.3px; }
 
-  /* МОДАЛКА + РУЛЕТКА */
   .modal-back {
     position: fixed; inset: 0; background: rgba(0,0,0,0.85);
     display: none; align-items: flex-end; z-index: 100;
@@ -181,7 +179,6 @@
   .roulette-item .item-val { font-size: 14px; font-weight: 900; }
   .roulette-result { text-align: center; font-size: 19px; font-weight: 900; margin: 14px 0; min-height: 28px; }
 
-  /* МИНЁР */
   .field-label {
     display: block; font-size: 12px; color: #8b93a7;
     margin-bottom: 7px; font-weight: 700;
@@ -246,7 +243,6 @@
   .mines-info > div { text-align: center; flex: 1; }
   .mines-info .val { font-weight: 900; color: #fbbf24; display: block; margin-top: 3px; font-size: 17px; }
 
-  /* АПГРЕЙДЕР */
   .upg-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-bottom: 14px; }
   .upg-preset {
     background: linear-gradient(135deg, #161a26, #0e1118);
@@ -315,7 +311,6 @@
     box-shadow: 0 0 16px #fbbf24, 0 0 30px rgba(251,191,36,0.6);
   }
 
-  /* КНОПКИ */
   .btn {
     width: 100%; padding: 18px; border-radius: 18px; border: none;
     font-size: 16px; font-weight: 900; cursor: pointer;
@@ -378,7 +373,7 @@
 
 <div class="section" id="sec-mines">
   <label class="field-label">Ставка (GRAM)</label>
-  <input class="inp" type="number" id="mines-bet" min="0.5" max="250" step="0.1" value="1">
+  <input class="inp" type="number" id="mines-bet" min="0.05" max="250" step="0.01" value="0.5">
   <label class="field-label">Количество мин (3–8)</label>
   <select class="sel" id="mines-count">
     <option value="3">3 мины</option>
@@ -400,9 +395,9 @@
 
 <div class="section" id="sec-upgrade">
   <label class="field-label">Ставка (GRAM)</label>
-  <input class="inp" type="number" id="upg-bet" min="0.5" step="0.1" value="1">
+  <input class="inp" type="number" id="upg-bet" min="0.05" step="0.01" value="0.5">
   <label class="field-label">Целевой выигрыш (GRAM)</label>
-  <input class="inp" type="number" id="upg-win" min="0.5" step="0.1" value="2">
+  <input class="inp" type="number" id="upg-win" min="0.05" step="0.01" value="1">
   <div class="upg-presets">
     <div class="upg-preset" data-chance="25">25%</div>
     <div class="upg-preset" data-chance="33">33%</div>
@@ -411,7 +406,7 @@
   </div>
   <div class="upg-info">
     <span>Шанс победы: <span class="val" id="upg-chance-display">50%</span></span>
-    <span>Выигрыш: <span class="val" id="upg-win-display">2.00</span></span>
+    <span>Выигрыш: <span class="val" id="upg-win-display">1.00</span></span>
   </div>
   <button class="btn" id="upg-spin">🎡 Крутить</button>
   <div class="upg-wheel-wrap">
@@ -454,14 +449,12 @@ let balance = 0;
 let cases = [];
 let currentCase = null;
 
-// Минёр
 let minesActive = false;
 let minesOpened = [];
 let minesBet = 0;
 let minesCount = 0;
 let minesMultiplier = 1;
 
-// Апгрейдер
 let upgSpinning = false;
 let upgLastAngle = 0;
 
@@ -641,7 +634,6 @@ document.getElementById('modal-buy').onclick = async () => {
   }
 };
 
-// ---------- МИНЁР ----------
 const MINES_TABLE = {
   3: [1.13, 1.27, 1.39, 1.46, 1.58, 1.71, 1.85, 2.00, 2.20, 2.45, 2.75, 3.10, 3.55],
   4: [1.19, 1.37, 1.54, 1.68, 1.85, 2.05, 2.30, 2.60, 2.95, 3.40, 3.95, 4.65, 5.60],
@@ -660,7 +652,7 @@ function getMinesMult(mines, openedCount) {
 document.getElementById('mines-start').onclick = async () => {
   const bet = parseFloat(document.getElementById('mines-bet').value);
   const cnt = parseInt(document.getElementById('mines-count').value);
-  if (isNaN(bet) || bet < 0.5) { toast('Минимальная ставка 0.5'); return; }
+  if (isNaN(bet) || bet < 0.05) { toast('Минимальная ставка 0.05'); return; }
   if (bet > balance) { toast('Недостаточно GRAM'); return; }
   if (minesActive) return;
 
@@ -768,14 +760,13 @@ document.getElementById('mines-cashout').onclick = async () => {
   }
 };
 
-// ---------- АПГРЕЙДЕР ----------
 document.querySelectorAll('.upg-preset').forEach(el => {
   el.onclick = () => {
     if (upgSpinning) return;
     document.querySelectorAll('.upg-preset').forEach(x => x.classList.remove('active'));
     el.classList.add('active');
     const chance = parseInt(el.dataset.chance);
-    const bet = parseFloat(document.getElementById('upg-bet').value) || 1;
+    const bet = parseFloat(document.getElementById('upg-bet').value) || 0.5;
     const win = bet / (chance / 100);
     document.getElementById('upg-win').value = win.toFixed(2);
     updateUpgDisplay();
@@ -809,7 +800,7 @@ document.getElementById('upg-spin').onclick = async () => {
   const bet = parseFloat(document.getElementById('upg-bet').value) || 0;
   const win = parseFloat(document.getElementById('upg-win').value) || 0;
 
-  if (bet < 0.5) { toast('Минимальная ставка 0.5'); return; }
+  if (bet < 0.05) { toast('Минимальная ставка 0.05'); return; }
   if (bet > balance) { toast('Недостаточно GRAM'); return; }
   if (win <= bet) { toast('Целевой выигрыш должен быть больше ставки'); return; }
 
@@ -897,7 +888,6 @@ document.getElementById('upg-spin').onclick = async () => {
   }
 };
 
-// ---------- ВКЛАДКИ ----------
 document.querySelectorAll('.tab').forEach(tab => {
   tab.onclick = () => {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -907,10 +897,10 @@ document.querySelectorAll('.tab').forEach(tab => {
   };
 });
 
-// ---------- СТАРТ ----------
 loadMe();
 loadCases();
 updateUpgDisplay();
 </script>
 </body>
 </html>
+ 
