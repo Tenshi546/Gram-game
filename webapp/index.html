@@ -113,7 +113,7 @@
   .case-card .name { font-weight: 800; font-size: 15px; margin-bottom: 5px; letter-spacing: 0.3px; }
   .case-card .price { font-size: 13px; color: #fbbf24; font-weight: 900; letter-spacing: 0.3px; }
 
-  /* ОКНО КЕЙСА — ПО ЦЕНТРУ ЭКРАНА */
+  /* Окно кейса по центру экрана */
   .modal-back {
     position: fixed; inset: 0;
     background: rgba(0,0,0,0.85);
@@ -131,7 +131,7 @@
     max-width: 440px;
     border-radius: 26px;
     padding: 20px 16px 24px;
-    max-height: 92vh;
+    max-height: 88vh;
     overflow-y: auto;
     animation: popUp 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);
     border: 1px solid rgba(255,255,255,0.12);
@@ -144,10 +144,10 @@
   .modal h2 { font-size: 20px; margin-bottom: 4px; font-weight: 900; }
   .modal .price-tag { color: #fbbf24; font-weight: 900; margin-bottom: 12px; font-size: 15px; }
 
-  /* ЛЕНТА КЕЙСА — ВСЕГДА ВИДНА ПОЛНОСТЬЮ */
+  /* Лента кейса — полностью видна */
   .roulette-wrap {
     position: relative;
-    height: 148px;
+    height: 168px;
     margin: 12px 0;
     background: #090c12;
     border-radius: 18px;
@@ -176,11 +176,10 @@
     position: absolute; top: 50%;
     transform: translateY(-50%); left: 0;
     will-change: transform;
-    padding: 0 10px;
   }
   .roulette-item {
-    width: 104px; height: 104px; flex-shrink: 0;
-    border-radius: 18px;
+    width: 96px; height: 96px; flex-shrink: 0;
+    border-radius: 16px;
     background: linear-gradient(160deg, #1a1f2e, #11141d);
     display: flex; flex-direction: column; align-items: center;
     justify-content: center; gap: 4px;
@@ -197,8 +196,8 @@
     animation: winPulse 0.6s ease;
   }
   @keyframes winPulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
-  .roulette-item .item-icon { font-size: 30px; filter: drop-shadow(0 2px 8px rgba(0,0,0,0.5)); }
-  .roulette-item .item-val { font-size: 12px; font-weight: 900; line-height: 1.1; text-align: center; }
+  .roulette-item .item-icon { font-size: 28px; filter: drop-shadow(0 2px 8px rgba(0,0,0,0.5)); }
+  .roulette-item .item-val { font-size: 11px; font-weight: 900; line-height: 1.1; text-align: center; }
   .roulette-result { text-align: center; font-size: 18px; font-weight: 900; margin: 10px 0; min-height: 24px; }
 
   .field-label {
@@ -460,7 +459,7 @@
 
 <div class="toast" id="toast"></div>
 
-<!-- === КОНЕЦ HTML 1 === -->
+<!-- === КОНЕЦ ЧАСТИ 1 === -->
  <script>
 const tg = window.Telegram.WebApp;
 tg.ready();
@@ -500,6 +499,7 @@ function toast(text) {
 }
 
 function updateBalance() {
+  if (balance < 0) balance = 0;
   document.getElementById('balance').textContent = balance.toFixed(2);
 }
 
@@ -512,7 +512,7 @@ async function loadMe() {
     });
     const data = await res.json();
     if (data.balance !== undefined) {
-      balance = data.balance;
+      balance = Math.max(0, data.balance);
       updateBalance();
     }
   } catch (e) {}
@@ -548,10 +548,14 @@ function openCaseModal(c) {
   currentCase = c;
   document.getElementById('modal-title').textContent = c.emoji + ' ' + c.name;
   document.getElementById('modal-price').textContent = c.price + ' GRAM';
-  document.getElementById('roulette-wrap').style.display = 'none';
+  const wrap = document.getElementById('roulette-wrap');
+  wrap.style.display = 'none';
   document.getElementById('roulette-result').textContent = '';
-  document.getElementById('roulette-track').innerHTML = '';
-  document.getElementById('roulette-track').style.transform = 'translateX(0px)';
+  const track = document.getElementById('roulette-track');
+  track.innerHTML = '';
+  track.style.transition = 'none';
+  track.style.transform = 'translateX(0px)';
+
   const drops = document.getElementById('modal-drops');
   drops.innerHTML = '<h3 style="margin:16px 0 8px;font-size:15px;font-weight:800;">Содержимое кейса:</h3>';
   const uniq = [...new Set(c.drops.map(d => d.win))].sort((a, b) => a - b);
@@ -607,7 +611,7 @@ document.getElementById('modal-buy').onclick = async () => {
     const res = await api('/api/cases/open', { case_id: currentCase.id });
     if (res.error) { toast(res.error); btn.disabled = false; return; }
 
-    balance = res.balance;
+    balance = Math.max(0, res.balance);
     updateBalance();
 
     const wrap = document.getElementById('roulette-wrap');
@@ -621,7 +625,7 @@ document.getElementById('modal-buy').onclick = async () => {
     track.style.transition = 'none';
     track.style.transform = 'translateX(0px)';
 
-    const itemWidth = 104 + 10;
+    const itemWidth = 96 + 10;
     items.forEach((val) => {
       const item = document.createElement('div');
       item.className = 'roulette-item';
@@ -644,7 +648,6 @@ document.getElementById('modal-buy').onclick = async () => {
     const jitter = (Math.random() - 0.5) * (itemWidth * 0.45);
     const finalOffset = targetOffset + jitter;
 
-    // Прокручиваем страницу к ленте, чтобы она была точно видна
     wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
     requestAnimationFrame(() => {
@@ -698,7 +701,7 @@ document.getElementById('mines-start').onclick = async () => {
     const res = await api('/api/mines/start', { bet, mines: cnt });
     if (res.error) { toast(res.error); btn.disabled = false; return; }
 
-    balance = res.balance;
+    balance = Math.max(0, res.balance);
     updateBalance();
 
     minesBet = bet;
@@ -770,7 +773,7 @@ function endMines(win) {
     updateBalance();
     toast(`💰 Выигрыш: ${total.toFixed(2)} GRAM`);
   } else {
-    balance -= minesBet;
+    balance = Math.max(0, balance - minesBet);
     updateBalance();
     toast(`💣 Бомба! Потеряно ${minesBet} GRAM`);
   }
@@ -783,7 +786,7 @@ document.getElementById('mines-cashout').onclick = async () => {
   try {
     const res = await api('/api/mines/cashout', {});
     if (res.error) { toast(res.error); return; }
-    balance = res.balance;
+    balance = Math.max(0, res.balance);
     updateBalance();
     minesActive = false;
     document.querySelectorAll('.mine-cell').forEach(c => c.classList.add('disabled'));
@@ -865,8 +868,7 @@ document.getElementById('upg-spin').onclick = async () => {
     }
 
     const isWin = res.win;
-    balance = res.balance;
-    updateBalance();
+    const pendingBalance = Math.max(0, res.balance);
 
     const winDeg = Math.min(rawChance, MAX_UPG_CHANCE) / 100 * 360;
     let finalAngle;
@@ -897,6 +899,9 @@ document.getElementById('upg-spin').onclick = async () => {
     });
 
     setTimeout(() => {
+      balance = pendingBalance;
+      updateBalance();
+
       if (isWin) {
         centerIcon.textContent = '✅';
         centerSub.textContent = `+${(win - bet).toFixed(2)} GRAM`;
