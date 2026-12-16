@@ -1,6 +1,5 @@
-
 # ============================================================
-# GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP (ФИНАЛ 2026)
+# GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP + РАССЫЛКА
 # main.py — ЧАСТЬ 1 из 2
 # ============================================================
 
@@ -41,8 +40,8 @@ MAX_FAILED = 3
 LOCK_HOURS = 24
 
 DB_PATH = "gramm.db"
-MIN_GRAM = 0.5          # минимум для покупки/вывода
-MIN_BET = 0.05          # минимум для ставок в играх (Mini App)
+MIN_GRAM = 0.5
+MIN_BET = 0.05
 MAX_GRAM = 250.0
 EXPIRY_MINUTES = 30
 HOUSE_EDGE = 0.05
@@ -66,15 +65,11 @@ def now_dt():
 
 DEFAULT_SETTINGS = {
     "rate_rub": "85",
-    "rate_uah": "45",
     "requisites_ru": "💳 Карта: 0000 0000 0000 0000\n👤 Получатель: Имя\n📝 Комментарий: номер заявки",
-    "requisites_ua": "💳 Картка: 0000 0000 0000 0000\n👤 Отримувач: Ім'я\n📝 Коментар: номер заявки",
     "channel": "",
     "support": "",
-    "text_welcome_ru": "✨ <b>Добро пожаловать в GRAMM</b> ✨\n\nПремиальный сервис GRAM + игровой центр.\nВыберите действие 👇",
-    "text_welcome_ua": "✨ <b>Ласкаво просимо до GRAMM</b> ✨\n\nПреміальний сервіс GRAM + ігровий центр.\nОберіть дію 👇",
-    "text_about_ru": "📖 <b>Как это работает</b>\n\n1. Купить GRAM в магазине.\n2. Играть в Mini App (кейсы, минёр, апгрейдер).\n3. Выигрыш зачисляется на баланс GRAM.\n\n⚠️ Это развлекательная игра. GRAM — виртуальный баланс.",
-    "text_about_ua": "📖 <b>Як це працює</b>\n\n1. Купити GRAM у магазині.\n2. Грати в Mini App (кейси, мінер, апгрейдер).\n3. Виграш зараховується на баланс GRAM.\n\n⚠️ Це розважальна гра. GRAM — віртуальний баланс.",
+    "text_welcome": "✨ <b>Добро пожаловать в GRAMM</b> ✨\n\nПремиальный сервис GRAM + игровой центр.\nВыберите действие 👇",
+    "text_about": "📖 <b>Как это работает</b>\n\n1. Купить GRAM в магазине.\n2. Играть в Mini App (кейсы, минёр, апгрейдер).\n3. Выигрыш зачисляется на баланс GRAM.\n\n⚠️ Это развлекательная игра. GRAM — виртуальный баланс.",
 }
 
 def init_db():
@@ -83,13 +78,12 @@ def init_db():
         CREATE TABLE IF NOT EXISTS users (
             user_id INTEGER PRIMARY KEY,
             username TEXT, first_name TEXT,
-            lang TEXT DEFAULT 'ru', currency TEXT DEFAULT 'RUB',
             balance REAL DEFAULT 0, registered_at TEXT
         );
         CREATE TABLE IF NOT EXISTS requests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             number TEXT UNIQUE, user_id INTEGER, username TEXT,
-            type TEXT, gram REAL, amount REAL, currency TEXT, rate REAL,
+            type TEXT, gram REAL, amount REAL, rate REAL,
             status TEXT, receipt_file_id TEXT, receipt_caption TEXT,
             processed_by INTEGER, processed_at TEXT,
             created_at TEXT, updated_at TEXT
@@ -102,7 +96,7 @@ def init_db():
         CREATE TABLE IF NOT EXISTS admin_stats (
             admin_id INTEGER PRIMARY KEY,
             processed_count INTEGER DEFAULT 0,
-            turnover_rub REAL DEFAULT 0, turnover_uah REAL DEFAULT 0
+            turnover_rub REAL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS admin_access (
             user_id INTEGER PRIMARY KEY, failed INTEGER DEFAULT 0, locked_until TEXT
@@ -115,6 +109,20 @@ def init_db():
         """)
         for k, v in DEFAULT_SETTINGS.items():
             c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))
+        for table, col, typ in [
+            ("users", "balance", "REAL DEFAULT 0"),
+            ("requests", "amount", "REAL DEFAULT 0"),
+            ("requests", "rate", "REAL DEFAULT 85"),
+            ("requests", "processed_by", "INTEGER"),
+            ("requests", "processed_at", "TEXT"),
+            ("requests", "receipt_file_id", "TEXT"),
+            ("requests", "receipt_caption", "TEXT"),
+            ("admin_stats", "turnover_rub", "REAL DEFAULT 0"),
+        ]:
+            try:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+            except sqlite3.OperationalError:
+                pass
         if MAIN_ADMIN_ID:
             c.execute("INSERT OR IGNORE INTO admins(user_id) VALUES(?)", (MAIN_ADMIN_ID,))
             c.execute("INSERT OR IGNORE INTO admin_stats(admin_id) VALUES(?)", (MAIN_ADMIN_ID,))
@@ -128,14 +136,12 @@ def set_setting(key, value):
     with db() as c:
         c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
 
-def get_rate(currency):
-    key = "rate_uah" if currency == "UAH" else "rate_rub"
-    default = "45" if currency == "UAH" else "85"
+def get_rate():
     try:
-        v = float(get_setting(key, default))
-        return v if v > 0 else float(default)
+        v = float(get_setting("rate_rub", "85"))
+        return v if v > 0 else 85.0
     except ValueError:
-        return float(default)
+        return 85.0
 
 def is_admin(uid):
     if uid == MAIN_ADMIN_ID:
@@ -159,11 +165,11 @@ def active_request_of(uid):
     with db() as c:
         return c.execute("SELECT * FROM requests WHERE user_id=? AND status IN ('new','checking') ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
 
-def create_request(uid, username, rtype, gram, amount, currency):
+def create_request(uid, username, rtype, gram, amount):
     num = gen_number()
     with db() as c:
-        c.execute("INSERT INTO requests(number,user_id,username,type,gram,amount,currency,rate,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                  (num, uid, username or "", rtype, gram, amount, currency, get_rate(currency), "new", now_iso(), now_iso()))
+        c.execute("INSERT INTO requests(number,user_id,username,type,gram,amount,rate,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                  (num, uid, username or "", rtype, gram, amount, get_rate(), "new", now_iso(), now_iso()))
     return num
 
 def get_request(num):
@@ -189,20 +195,16 @@ def parse_gram(text):
         return None, "step"
     return round(v, 2), "ok"
 
-def user_currency(uid):
-    u = get_user(uid)
-    return u["currency"] if u and u["currency"] in ("RUB", "UAH") else "RUB"
-
-def user_lang(uid):
-    u = get_user(uid)
-    return u["lang"] if u and u["lang"] in ("ru", "ua") else "ru"
-
 def admin_ids():
     with db() as c:
         ids = [r["user_id"] for r in c.execute("SELECT user_id FROM admins").fetchall()]
     if MAIN_ADMIN_ID and MAIN_ADMIN_ID not in ids:
         ids.append(MAIN_ADMIN_ID)
     return ids
+
+def all_user_ids():
+    with db() as c:
+        return [r["user_id"] for r in c.execute("SELECT user_id FROM users").fetchall()]
 
 def balance_of(uid):
     u = get_user(uid)
@@ -215,7 +217,6 @@ def add_balance(uid, delta):
             (delta, uid),
         )
 
-# ---------- КЕЙСЫ ----------
 CASES = [
     {"id": "c005", "name": "Копейка",    "price": 0.05, "emoji": "🪙", "color": "#64748b",
      "drops": [(60, 0.0), (20, 0.03), (13, 0.05), (6, 0.10), (1, 0.25)]},
@@ -266,7 +267,6 @@ def case_open(cid, uid):
             return c, win
     return c, c["drops"][-1][1]
 
-# ---------- МИНЁР ----------
 MINES_TABLE = {
     3: [1.13, 1.27, 1.39, 1.46, 1.58, 1.71, 1.85, 2.00, 2.20, 2.45, 2.75, 3.10, 3.55],
     4: [1.19, 1.37, 1.54, 1.68, 1.85, 2.05, 2.30, 2.60, 2.95, 3.40, 3.95, 4.65, 5.60],
@@ -287,7 +287,6 @@ def mines_multiplier(mines, opened):
         return 1.0
     return arr[min(opened - 1, len(arr) - 1)]
 
-# ---------- АПГРЕЙДЕР ----------
 def upgrade_chance(amount, win, uid=None):
     if win <= 0:
         return 0
@@ -308,58 +307,58 @@ def upgrade_chance(amount, win, uid=None):
 bot = Bot(token=BOT_TOKEN or "0:placeholder", default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 dp = Dispatcher()
 
-pending_buy = {}
-awaiting_receipt = {}
-awaiting_withdraw_reqs = {}  # uid -> номер заявки на вывод (ждём реквизиты клиента)
-admin_state = {}
-in_admin_panel = set()
+pending_buy = {}              # uid -> {"mode": "buy"/"withdraw"/"rate", ...}
+awaiting_receipt = {}         # uid -> номер заявки (ждём чек/реквизиты)
+awaiting_withdraw_reqs = {}   # uid -> номер заявки (ждём TON-кошелёк/@username)
+admin_state = {}              # uid -> состояние ввода в админке
+in_admin_panel = set()        # uid, которые в админке
 
-def T(uid, ru, ua):
-    return ru if user_lang(uid) == "ru" else ua
+# Состояние рассылки (только для главного админа/админов)
+broadcast_state = {}          # uid -> {"stage": "photo"/"text", "photo_id": ..., "text": ...}
 
-def main_menu_ikb(uid):
+def main_menu_ikb():
     rows = [
-        [InlineKeyboardButton(text=T(uid, "👤 Профиль", "👤 Профіль"), callback_data="m_profile"),
-         InlineKeyboardButton(text=T(uid, "💎 Купить GRAM", "💎 Купити GRAM"), callback_data="m_buy")],
-        [InlineKeyboardButton(text=T(uid, "📤 Заявка на вывод", "📤 Заявка на вивід"), callback_data="m_withdraw"),
+        [InlineKeyboardButton(text="👤 Профиль", callback_data="m_profile"),
+         InlineKeyboardButton(text="💎 Купить GRAM", callback_data="m_buy")],
+        [InlineKeyboardButton(text="📤 Заявка на вывод", callback_data="m_withdraw"),
          InlineKeyboardButton(text="💱 Курс GRAM", callback_data="m_rate")],
-        [InlineKeyboardButton(text=T(uid, "⭐ Отзывы", "⭐ Відгуки"), callback_data="m_reviews"),
-         InlineKeyboardButton(text=T(uid, "📢 Наш канал", "📢 Наш канал"), callback_data="m_channel")],
-        [InlineKeyboardButton(text=T(uid, "🆘 Поддержка", "🆘 Підтримка"), callback_data="m_support"),
-         InlineKeyboardButton(text=T(uid, "🌐 Язык и валюта", "🌐 Мова та валюта"), callback_data="m_lang")],
-        [InlineKeyboardButton(text=T(uid, "📖 Как это работает", "📖 Як це працює"), callback_data="m_about")],
+        [InlineKeyboardButton(text="⭐ Отзывы", callback_data="m_reviews"),
+         InlineKeyboardButton(text="📢 Наш канал", callback_data="m_channel")],
+        [InlineKeyboardButton(text="🆘 Поддержка", callback_data="m_support"),
+         InlineKeyboardButton(text="📖 Как это работает", callback_data="m_about")],
     ]
     url = WEBAPP_URL or ""
     if url:
         rows.insert(0, [InlineKeyboardButton(
-            text=T(uid, "🎮 Открыть Mini App", "🎮 Відкрити Mini App"),
+            text="🎮 Открыть Mini App",
             web_app=WebAppInfo(url=url))])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
-def back_ikb(uid):
+def back_ikb():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=T(uid, "🏠 Главное меню", "🏠 Головне меню"), callback_data="m_menu")]
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="m_back")],
+        [InlineKeyboardButton(text="🏠 Главное меню", callback_data="m_menu")],
     ])
 
-def confirm_ikb(uid):
+def confirm_ikb():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=T(uid, "✅ Подтвердить заявку", "✅ Підтвердити заявку"), callback_data="buy_confirm")],
-        [InlineKeyboardButton(text=T(uid, "❌ Отмена", "❌ Скасувати"), callback_data="m_menu")],
+        [InlineKeyboardButton(text="✅ Подтвердить заявку", callback_data="buy_confirm")],
+        [InlineKeyboardButton(text="❌ Отмена", callback_data="m_menu")],
     ])
 
-def receipt_ikb(uid, num):
+def receipt_ikb(num):
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=T(uid, "📎 Прикрепить чек", "📎 Прикріпити чек"), callback_data=f"receipt:{num}")],
-        [InlineKeyboardButton(text=T(uid, "🏠 Главное меню", "🏠 Головне меню"), callback_data="m_menu")],
+        [InlineKeyboardButton(text="📎 Прикрепить чек", callback_data=f"receipt:{num}")],
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="m_back")],
+        [InlineKeyboardButton(text="🏠 Главное меню", callback_data="m_menu")],
     ])
 
-def lang_ikb(uid):
+def back_to_menu_ikb():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🇷🇺 Русский / RUB", callback_data="lang:ru:RUB")],
-        [InlineKeyboardButton(text="🇺🇦 Українська / UAH", callback_data="lang:ua:UAH")],
-        [InlineKeyboardButton(text=T(uid, "🏠 Главное меню", "🏠 Головне меню"), callback_data="m_menu")],
+        [InlineKeyboardButton(text="🏠 Главное меню", callback_data="m_menu")]
     ])
 
+# ---------- СТАРТ ----------
 @dp.message(CommandStart())
 async def cmd_start(m: Message):
     ensure_user(m.from_user.id, m.from_user.username, m.from_user.first_name)
@@ -368,24 +367,30 @@ async def cmd_start(m: Message):
     admin_state.pop(uid, None)
     pending_buy.pop(uid, None)
     awaiting_withdraw_reqs.pop(uid, None)
-    key = "text_welcome_ru" if user_lang(uid) == "ru" else "text_welcome_ua"
-    await m.answer(get_setting(key, DEFAULT_SETTINGS[key]), reply_markup=ReplyKeyboardRemove())
-    await m.answer(T(uid, "🏠 <b>Главное меню</b>", "🏠 <b>Головне меню</b>"), reply_markup=main_menu_ikb(uid))
+    await m.answer(get_setting("text_welcome", DEFAULT_SETTINGS["text_welcome"]), reply_markup=ReplyKeyboardRemove())
+    await m.answer("🏠 <b>Главное меню</b>", reply_markup=main_menu_ikb())
 
 @dp.callback_query(F.data == "m_menu")
 async def c_menu(c: CallbackQuery):
     pending_buy.pop(c.from_user.id, None)
     awaiting_withdraw_reqs.pop(c.from_user.id, None)
-    await c.message.edit_text(T(c.from_user.id, "🏠 <b>Главное меню</b>", "🏠 <b>Головне меню</b>"), reply_markup=main_menu_ikb(c.from_user.id))
+    await c.message.edit_text("🏠 <b>Главное меню</b>", reply_markup=main_menu_ikb())
+    await c.answer()
+
+@dp.callback_query(F.data == "m_back")
+async def c_back(c: CallbackQuery):
+    uid = c.from_user.id
+    pending_buy.pop(uid, None)
+    awaiting_withdraw_reqs.pop(uid, None)
+    await c.message.edit_text("🏠 <b>Главное меню</b>", reply_markup=main_menu_ikb())
     await c.answer()
 
 @dp.callback_query(F.data == "m_about")
 async def c_about(c: CallbackQuery):
-    uid = c.from_user.id
-    key = "text_about_ru" if user_lang(uid) == "ru" else "text_about_ua"
-    await c.message.edit_text(get_setting(key, DEFAULT_SETTINGS[key]), reply_markup=back_ikb(uid))
+    await c.message.edit_text(get_setting("text_about", DEFAULT_SETTINGS["text_about"]), reply_markup=back_ikb())
     await c.answer()
 
+# ---------- ПРОФИЛЬ ----------
 @dp.callback_query(F.data == "m_profile")
 async def c_profile(c: CallbackQuery):
     uid = c.from_user.id
@@ -393,154 +398,103 @@ async def c_profile(c: CallbackQuery):
     with db() as conn:
         cnt = conn.execute("SELECT COUNT(*) c FROM requests WHERE user_id=?", (uid,)).fetchone()["c"]
     bal = float(u["balance"] or 0) if u else 0.0
-    if user_lang(uid) == "ru":
-        text = (f"👤 <b>Профиль</b>\n\n"
-                f"Имя: <b>{c.from_user.full_name}</b>\n"
-                f"Username: @{c.from_user.username or '—'}\n"
-                f"ID: <code>{uid}</code>\n"
-                f"Дата регистрации: {u['registered_at'] if u else '—'}\n"
-                f"Заявок: <b>{cnt}</b>\n"
-                f"💎 Баланс GRAM: <b>{bal:.2f}</b>\n"
-                f"Язык: 🇷🇺 Русский\nВалюта: 🇷🇺 RUB")
-    else:
-        text = (f"👤 <b>Профіль</b>\n\n"
-                f"Ім'я: <b>{c.from_user.full_name}</b>\n"
-                f"Username: @{c.from_user.username or '—'}\n"
-                f"ID: <code>{uid}</code>\n"
-                f"Дата реєстрації: {u['registered_at'] if u else '—'}\n"
-                f"Заявок: <b>{cnt}</b>\n"
-                f"💎 Баланс GRAM: <b>{bal:.2f}</b>\n"
-                f"Мова: 🇺🇦 Українська\nВалюта: 🇺🇦 UAH")
-    await c.message.edit_text(text, reply_markup=back_ikb(uid))
+    text = (f"👤 <b>Профиль</b>\n\n"
+            f"Имя: <b>{c.from_user.full_name}</b>\n"
+            f"Username: @{c.from_user.username or '—'}\n"
+            f"ID: <code>{uid}</code>\n"
+            f"Дата регистрации: {u['registered_at'] if u else '—'}\n"
+            f"Заявок: <b>{cnt}</b>\n"
+            f"💎 Баланс GRAM: <b>{bal:.2f}</b>")
+    await c.message.edit_text(text, reply_markup=back_ikb())
     await c.answer()
 
+# ---------- КУРС ----------
 @dp.callback_query(F.data == "m_rate")
 async def c_rate(c: CallbackQuery):
     uid = c.from_user.id
-    cur = user_currency(uid)
-    rate = get_rate(cur)
+    rate = get_rate()
     pending_buy[uid] = {"mode": "rate"}
-    if user_lang(uid) == "ru":
-        text = (f"💱 <b>Текущий курс</b>\n\n"
-                f"1 GRAM = <b>{rate:.2f} RUB</b>\n\n"
-                f"Минимум: {MIN_GRAM} GRAM\nМаксимум: {MAX_GRAM} GRAM\nШаг: 0.01 GRAM\n\n"
-                "Введите количество GRAM для расчёта:")
-    else:
-        text = (f"💱 <b>Поточний курс</b>\n\n"
-                f"1 GRAM = <b>{rate:.2f} UAH</b>\n\n"
-                f"Мінімум: {MIN_GRAM} GRAM\nМаксимум: {MAX_GRAM} GRAM\nКрок: 0.01 GRAM\n\n"
-                "Введіть кількість GRAM для розрахунку:")
-    await c.message.edit_text(text, reply_markup=back_ikb(uid))
+    text = (f"💱 <b>Текущий курс</b>\n\n"
+            f"1 GRAM = <b>{rate:.2f} RUB</b>\n\n"
+            f"Минимум: {MIN_GRAM} GRAM\nМаксимум: {MAX_GRAM} GRAM\nШаг: 0.01 GRAM\n\n"
+            "Введите количество GRAM для расчёта:")
+    await c.message.edit_text(text, reply_markup=back_ikb())
     await c.answer()
 
+# ---------- ПОКУПКА ----------
 @dp.callback_query(F.data == "m_buy")
 async def c_buy(c: CallbackQuery):
     uid = c.from_user.id
     act = active_request_of(uid)
     if act:
         await c.message.edit_text(
-            T(uid,
-              f"⚠️ У вас уже есть активная заявка <code>{act['number']}</code>.\nДождитесь её завершения или отмены (30 мин).",
-              f"⚠️ У вас вже є активна заявка <code>{act['number']}</code>.\nДочекайтеся її завершення або скасування (30 хв)."),
-            reply_markup=back_ikb(uid))
+            f"⚠️ У вас уже есть активная заявка <code>{act['number']}</code>.\n"
+            "Дождитесь её завершения или отмены (30 мин).",
+            reply_markup=back_ikb())
         await c.answer()
         return
     pending_buy[uid] = {"mode": "buy"}
-    if user_lang(uid) == "ru":
-        text = (f"💎 <b>Покупка GRAM</b>\n\n"
-                f"Введите количество GRAM (от {MIN_GRAM} до {MAX_GRAM}, шаг 0.01).\n\n"
-                "Примеры: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>.")
-    else:
-        text = (f"💎 <b>Купівля GRAM</b>\n\n"
-                f"Введіть кількість GRAM (від {MIN_GRAM} до {MAX_GRAM}, крок 0.01).\n\n"
-                "Приклади: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>.")
-    await c.message.edit_text(text, reply_markup=back_ikb(uid))
+    text = (f"💎 <b>Покупка GRAM</b>\n\n"
+            f"Введите количество GRAM (от {MIN_GRAM} до {MAX_GRAM}, шаг 0.01).\n\n"
+            "Примеры: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>.")
+    await c.message.edit_text(text, reply_markup=back_ikb())
     await c.answer()
 
+# ---------- ВЫВОД ----------
 @dp.callback_query(F.data == "m_withdraw")
 async def c_withdraw(c: CallbackQuery):
     uid = c.from_user.id
     act = active_request_of(uid)
     if act:
         await c.message.edit_text(
-            T(uid, f"⚠️ У вас уже есть активная заявка <code>{act['number']}</code>.",
-                 f"⚠️ У вас вже є активна заявка <code>{act['number']}</code>."),
-            reply_markup=back_ikb(uid))
+            f"⚠️ У вас уже есть активная заявка <code>{act['number']}</code>.",
+            reply_markup=back_ikb())
         await c.answer()
         return
     bal = balance_of(uid)
     if bal < MIN_GRAM:
         await c.message.edit_text(
-            T(uid,
-              f"⚠️ <b>Недостаточно GRAM для вывода</b>\n\n"
-              f"Минимальная сумма вывода: <b>{MIN_GRAM} GRAM</b>\n"
-              f"Ваш баланс: <b>{bal:.2f} GRAM</b>\n\n"
-              "Пополните баланс в разделе «💎 Купить GRAM» или выиграйте в играх Mini App.",
-              f"⚠️ <b>Недостатньо GRAM для виводу</b>\n\n"
-              f"Мінімальна сума виводу: <b>{MIN_GRAM} GRAM</b>\n"
-              f"Ваш баланс: <b>{bal:.2f} GRAM</b>\n\n"
-              "Поповніть баланс у розділі «💎 Купити GRAM» або виграйте в іграх Mini App."),
-            reply_markup=back_ikb(uid))
+            f"⚠️ <b>Недостаточно GRAM для вывода</b>\n\n"
+            f"Минимальная сумма вывода: <b>{MIN_GRAM} GRAM</b>\n"
+            f"Ваш баланс: <b>{bal:.2f} GRAM</b>\n\n"
+            "Пополните баланс в разделе «💎 Купить GRAM» или выиграйте в играх Mini App.",
+            reply_markup=back_ikb())
         await c.answer()
         return
     pending_buy[uid] = {"mode": "withdraw"}
     await c.message.edit_text(
-        T(uid,
-          f"📤 <b>Заявка на вывод</b>\n\n"
-          f"Введите количество GRAM для вывода (от {MIN_GRAM} до {MAX_GRAM}, шаг 0.01).\n\n"
-          f"Ваш баланс: <b>{bal:.2f} GRAM</b>.\n\n"
-          "После подтверждения вы укажете <b>свои реквизиты</b> для получения средств.",
-          f"📤 <b>Заявка на вивід</b>\n\n"
-          f"Введіть кількість GRAM для виводу (від {MIN_GRAM} до {MAX_GRAM}, крок 0.01).\n\n"
-          f"Ваш баланс: <b>{bal:.2f} GRAM</b>.\n\n"
-          "Після підтвердження ви вкажете <b>свої реквізити</b> для отримання коштів."),
-        reply_markup=back_ikb(uid))
+        f"📤 <b>Заявка на вывод</b>\n\n"
+        f"Введите количество GRAM для вывода (от {MIN_GRAM} до {MAX_GRAM}, шаг 0.01).\n\n"
+        f"Ваш баланс: <b>{bal:.2f} GRAM</b>.\n\n"
+        "После подтверждения вы укажете <b>TON-кошелёк или @username в Telegram</b>, "
+        "куда отправить GRAM.",
+        reply_markup=back_ikb())
     await c.answer()
 
+# ---------- ОТЗЫВЫ / КАНАЛ / ПОДДЕРЖКА ----------
 @dp.callback_query(F.data == "m_reviews")
 async def c_reviews(c: CallbackQuery):
-    uid = c.from_user.id
     with db() as conn:
         rows = conn.execute("SELECT text FROM reviews ORDER BY id DESC LIMIT 20").fetchall()
-    head = "⭐ <b>Отзывы</b>" if user_lang(uid) == "ru" else "⭐ <b>Відгуки</b>"
-    empty = "Пока отзывов нет." if user_lang(uid) == "ru" else "Відгуків поки немає."
-    text = f"{head}\n\n{empty}" if not rows else f"{head}\n\n" + "\n\n".join(f"• {r['text']}" for r in rows)
-    await c.message.edit_text(text, reply_markup=back_ikb(uid))
+    text = "⭐ <b>Отзывы</b>\n\nПока отзывов нет." if not rows else "⭐ <b>Отзывы</b>\n\n" + "\n\n".join(f"• {r['text']}" for r in rows)
+    await c.message.edit_text(text, reply_markup=back_ikb())
     await c.answer()
 
 @dp.callback_query(F.data == "m_channel")
 async def c_channel(c: CallbackQuery):
-    uid = c.from_user.id
     ch = get_setting("channel", "")
-    text = f"📢 {ch}" if ch else ("Канал ещё не указан." if user_lang(uid) == "ru" else "Канал ще не вказаний.")
-    await c.message.edit_text(text, reply_markup=back_ikb(uid))
+    text = f"📢 {ch}" if ch else "Канал ещё не указан."
+    await c.message.edit_text(text, reply_markup=back_ikb())
     await c.answer()
 
 @dp.callback_query(F.data == "m_support")
 async def c_support(c: CallbackQuery):
-    uid = c.from_user.id
     sup = get_setting("support", "")
-    text = f"🆘 {sup}" if sup else ("Поддержка ещё не указана." if user_lang(uid) == "ru" else "Підтримка ще не вказана.")
-    await c.message.edit_text(text, reply_markup=back_ikb(uid))
+    text = f"🆘 {sup}" if sup else "Поддержка ещё не указана."
+    await c.message.edit_text(text, reply_markup=back_ikb())
     await c.answer()
 
-@dp.callback_query(F.data == "m_lang")
-async def c_lang(c: CallbackQuery):
-    uid = c.from_user.id
-    await c.message.edit_text(T(uid, "🌐 <b>Язык и валюта</b>", "🌐 <b>Мова та валюта</b>"), reply_markup=lang_ikb(uid))
-    await c.answer()
-
-@dp.callback_query(F.data.startswith("lang:"))
-async def c_lang_set(c: CallbackQuery):
-    _, lang, cur = c.data.split(":")
-    uid = c.from_user.id
-    with db() as conn:
-        conn.execute("UPDATE users SET lang=?, currency=? WHERE user_id=?", (lang, cur, uid))
-    pending_buy.pop(uid, None)
-    key = "text_welcome_ru" if lang == "ru" else "text_welcome_ua"
-    await c.message.edit_text(get_setting(key, DEFAULT_SETTINGS[key]), reply_markup=main_menu_ikb(uid))
-    await c.answer()
-
+# ---------- ПОДТВЕРЖДЕНИЕ ЗАЯВКИ ----------
 @dp.callback_query(F.data == "buy_confirm")
 async def c_buy_confirm(c: CallbackQuery):
     uid = c.from_user.id
@@ -549,7 +503,7 @@ async def c_buy_confirm(c: CallbackQuery):
         await c.answer("Заявка устарела.", show_alert=True)
         return
     if data.get("mode") == "rate":
-        await c.message.edit_text(T(uid, "🏠 <b>Главное меню</b>", "🏠 <b>Головне меню</b>"), reply_markup=main_menu_ikb(uid))
+        await c.message.edit_text("🏠 <b>Главное меню</b>", reply_markup=main_menu_ikb())
         await c.answer()
         return
 
@@ -559,60 +513,35 @@ async def c_buy_confirm(c: CallbackQuery):
         return
 
     mode = data.get("mode", "buy")
-    lang = user_lang(uid)
-
-    # Проверка баланса при выводе
     if mode == "withdraw":
         bal = balance_of(uid)
         if data["gram"] > bal:
-            await c.answer(
-                f"Недостаточно GRAM. Ваш баланс: {bal:.2f} GRAM",
-                show_alert=True,
-            )
+            await c.answer(f"Недостаточно GRAM. Ваш баланс: {bal:.2f} GRAM", show_alert=True)
             return
 
-    num = create_request(uid, c.from_user.username or "", mode,
-                         data["gram"], data["amount"], data["currency"])
+    num = create_request(uid, c.from_user.username or "", mode, data["gram"], data["amount"])
 
     if mode == "withdraw":
-        # Для вывода — просим реквизиты КЛИЕНТА, а не показываем реквизиты админа
-        if lang == "ru":
-            text = (f"✅ <b>Заявка на вывод создана</b>\n\n"
-                    f"Номер: <code>{num}</code>\n"
-                    f"Количество GRAM: <b>{data['gram']}</b>\n\n"
-                    "💳 <b>Укажите свои реквизиты</b> для получения средств "
-                    "(номер карты / кошелёк / телефон) — отправьте их следующим сообщением.\n\n"
-                    "⏱ Заявка будет автоматически отменена через 30 минут, если реквизиты не будут указаны.")
-        else:
-            text = (f"✅ <b>Заявку на вивід створено</b>\n\n"
-                    f"Номер: <code>{num}</code>\n"
-                    f"Кількість GRAM: <b>{data['gram']}</b>\n\n"
-                    "💳 <b>Вкажіть свої реквізити</b> для отримання коштів "
-                    "(номер картки / гаманець / телефон) — надішліть їх наступним повідомленням.\n\n"
-                    "⏱ Заявка автоматично скасується через 30 хвилин, якщо реквізити не будуть вказані.")
-        await c.message.edit_text(text, reply_markup=back_ikb(uid))
+        text = (f"✅ <b>Заявка на вывод создана</b>\n\n"
+                f"Номер: <code>{num}</code>\n"
+                f"Количество GRAM: <b>{data['gram']}</b>\n\n"
+                "💳 <b>Отправьте TON-кошелёк или @username в Telegram</b>, "
+                "куда нужно отправить GRAM.\n\n"
+                "⏱ Заявка будет автоматически отменена через 30 минут, если данные не будут указаны.")
+        await c.message.edit_text(text, reply_markup=back_ikb())
         awaiting_withdraw_reqs[uid] = num
         await notify_new_request(num)
         await c.answer()
         return
 
-    # Для покупки — показываем реквизиты администратора
-    reqs = get_setting("requisites_ua" if lang == "ua" else "requisites_ru", "")
-    if lang == "ru":
-        text = (f"✅ <b>Заявка создана</b>\n\nНомер: <code>{num}</code>\n"
-                f"Количество GRAM: <b>{data['gram']}</b>\nК оплате: <b>{data['amount']:.2f} RUB</b>\n\n"
-                f"💳 <b>Реквизиты для оплаты</b>\n{reqs}\n\n"
-                f"⚠️ В комментарии к переводу обязательно укажите номер:\n<code>{num}</code>\n\n"
-                "⏱ Заявка будет автоматически отменена через 30 минут, если оплата не поступит.\n"
-                "После перевода нажмите «📎 Прикрепить чек».")
-    else:
-        text = (f"✅ <b>Заявку створено</b>\n\nНомер: <code>{num}</code>\n"
-                f"Кількість GRAM: <b>{data['gram']}</b>\nДо сплати: <b>{data['amount']:.2f} UAH</b>\n\n"
-                f"💳 <b>Реквізити для оплати</b>\n{reqs}\n\n"
-                f"⚠️ У коментарі до переказу обов'язково вкажіть номер:\n<code>{num}</code>\n\n"
-                "⏱ Заявка автоматично скасується через 30 хвилин.\n"
-                "Після переказу натисніть «📎 Прикріпити чек».")
-    await c.message.edit_text(text, reply_markup=receipt_ikb(uid, num))
+    reqs = get_setting("requisites_ru", "")
+    text = (f"✅ <b>Заявка создана</b>\n\nНомер: <code>{num}</code>\n"
+            f"Количество GRAM: <b>{data['gram']}</b>\nК оплате: <b>{data['amount']:.2f} RUB</b>\n\n"
+            f"💳 <b>Реквизиты для оплаты</b>\n{reqs}\n\n"
+            f"⚠️ В комментарии к переводу обязательно укажите номер:\n<code>{num}</code>\n\n"
+            "⏱ Заявка будет автоматически отменена через 30 минут, если оплата не поступит.\n"
+            "После перевода нажмите «📎 Прикрепить чек».")
+    await c.message.edit_text(text, reply_markup=receipt_ikb(num))
     await notify_new_request(num)
     await c.answer()
 
@@ -621,10 +550,10 @@ async def c_receipt(c: CallbackQuery):
     uid = c.from_user.id
     num = c.data.split(":", 1)[1]
     awaiting_receipt[uid] = num
-    await c.message.answer(T(uid, "📎 Отправьте фото или файл чека одним сообщением.", "📎 Надішліть фото або файл чека одним повідомленням."))
+    await c.message.answer("📎 Отправьте фото или файл чека одним сообщением.")
     await c.answer()
 
-# ---------- ADMIN ----------
+# ---------- АДМИН-МЕНЮ ----------
 def admin_menu_ikb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📥 Активные заявки", callback_data="a_active")],
@@ -632,20 +561,20 @@ def admin_menu_ikb():
         [InlineKeyboardButton(text="👤 Профиль", callback_data="a_profile"),
          InlineKeyboardButton(text="📊 Статистика", callback_data="a_stats")],
         [InlineKeyboardButton(text="💎 Выдать GRAM", callback_data="a_give_gram")],
-        [InlineKeyboardButton(text="💱 Курс RUB", callback_data="a_rate_rub"),
-         InlineKeyboardButton(text="💱 Курс UAH", callback_data="a_rate_uah")],
+        [InlineKeyboardButton(text="💱 Курс RUB", callback_data="a_rate_rub")],
         [InlineKeyboardButton(text="💳 Реквизиты", callback_data="a_reqs"),
          InlineKeyboardButton(text="📝 Тексты", callback_data="a_texts")],
         [InlineKeyboardButton(text="⭐ Отзывы", callback_data="a_reviews"),
          InlineKeyboardButton(text="👮 Администраторы", callback_data="a_admins")],
         [InlineKeyboardButton(text="📢 Канал", callback_data="a_channel"),
          InlineKeyboardButton(text="🆘 Поддержка", callback_data="a_support")],
+        [InlineKeyboardButton(text="📣 Рассылка", callback_data="a_broadcast")],
         [InlineKeyboardButton(text="🚪 Выйти из админки", callback_data="a_exit")],
     ])
 
 def admin_back_ikb():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🏠 В меню админки", callback_data="a_menu")]
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")]
     ])
 
 def req_action_ikb(num):
@@ -660,10 +589,10 @@ def req_view_ikb(num, active=True):
         return InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="✅ Подтвердить", callback_data=f"req_ok:{num}"),
              InlineKeyboardButton(text="❌ Отклонить", callback_data=f"req_no:{num}")],
-            [InlineKeyboardButton(text="🏠 В меню админки", callback_data="a_menu")],
+            [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")],
         ])
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🏠 В меню админки", callback_data="a_menu")]
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")]
     ])
 
 def get_access(uid):
@@ -703,16 +632,16 @@ def reset_access(uid):
 def check_admin_cb(c: CallbackQuery):
     return is_admin(c.from_user.id)
 
+# ---------- УВЕДОМЛЕНИЯ ----------
 async def notify_new_request(num):
     r = get_request(num)
     if not r:
         return
-    rtype_label = "Пополнение" if r["type"] == "buy" else "Вывод"
+    tlabel = "Пополнение" if r["type"] == "buy" else "Вывод"
     text = (f"📥 <b>Новая заявка {num}</b>\n\n"
             f"👤 @{r['username'] or '—'}\n🆔 <code>{r['user_id']}</code>\n"
-            f"🧾 Тип: <b>{rtype_label}</b>\n💎 GRAM: <b>{r['gram']}</b>\n"
-            f"💰 Сумма: <b>{r['amount']:.2f} {r['currency']}</b>\n"
-            f"📈 Курс: {r['rate']:.2f} {r['currency']}\n"
+            f"🧾 Тип: <b>{tlabel}</b>\n💎 GRAM: <b>{r['gram']}</b>\n"
+            f"💰 Сумма: <b>{r['amount']:.2f} RUB</b>\n"
             f"🕓 Создана: {r['created_at']}")
     for adm in admin_ids():
         try:
@@ -726,7 +655,7 @@ async def notify_receipt(num, file_id, caption):
         return
     text = (f"📎 <b>Чек по заявке {num}</b>\n\n"
             f"👤 @{r['username'] or '—'} — <code>{r['user_id']}</code>\n"
-            f"💎 {r['gram']} GRAM — <b>{r['amount']:.2f} {r['currency']}</b>\n")
+            f"💎 {r['gram']} GRAM — <b>{r['amount']:.2f} RUB</b>\n")
     if caption:
         text += f"\n💬 Комментарий: {caption}"
     for adm in admin_ids():
@@ -738,15 +667,14 @@ async def notify_receipt(num, file_id, caption):
         except Exception as e:
             log.warning("Чек админу %s не отправлен: %s", adm, e)
 
+# ---------- ВХОД В АДМИНКУ ----------
 @dp.message(Command("admin", "adm"))
 async def cmd_admin(m: Message):
     uid = m.from_user.id
     ensure_user(uid, m.from_user.username, m.from_user.first_name)
     if is_admin(uid):
         in_admin_panel.add(uid)
-        await m.answer(
-            "👋 <b>Добро пожаловать в админ-панель GRAMM</b>\n\nВыберите раздел 👇",
-            reply_markup=ReplyKeyboardRemove())
+        await m.answer("👋 <b>Добро пожаловать в админ-панель GRAMM</b>\n\nВыберите раздел 👇", reply_markup=ReplyKeyboardRemove())
         await m.answer("🏠 <b>Меню админки</b>", reply_markup=admin_menu_ikb())
         return
     locked_until = is_locked(uid)
@@ -774,9 +702,10 @@ async def a_exit(c: CallbackQuery):
     in_admin_panel.discard(uid)
     admin_state.pop(uid, None)
     await c.message.edit_text("🚪 Вы вышли из админ-панели.")
-    await c.message.answer(T(uid, "🏠 <b>Главное меню</b>", "🏠 <b>Головне меню</b>"), reply_markup=main_menu_ikb(uid))
+    await c.message.answer("🏠 <b>Главное меню</b>", reply_markup=main_menu_ikb())
     await c.answer()
 
+# ---------- ЗАЯВКИ ----------
 @dp.callback_query(F.data == "a_active")
 async def a_active(c: CallbackQuery):
     if not check_admin_cb(c):
@@ -794,7 +723,7 @@ async def a_active(c: CallbackQuery):
         lines.append(f"<code>{r['number']}</code> — {tlabel} — @{r['username'] or '—'} — {r['gram']} GRAM — <b>{r['status']}</b>")
     await c.message.edit_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=f"Открыть {rows[0]['number']}", callback_data=f"req_info:{rows[0]['number']}")],
-        [InlineKeyboardButton(text="🏠 В меню админки", callback_data="a_menu")],
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")],
     ]))
     await c.answer()
 
@@ -830,12 +759,11 @@ async def a_req_info(c: CallbackQuery):
     text = (f"📋 <b>Заявка {r['number']}</b>\n\n"
             f"👤 @{r['username'] or '—'}\n🆔 <code>{r['user_id']}</code>\n"
             f"🧾 Тип: <b>{tlabel}</b>\n💎 GRAM: <b>{r['gram']}</b>\n"
-            f"💰 Сумма: <b>{r['amount']:.2f} {r['currency']}</b>\n"
-            f"📈 Курс: {r['rate']:.2f} {r['currency']}\n"
+            f"💰 Сумма: <b>{r['amount']:.2f} RUB</b>\n"
             f"📌 Статус: <b>{r['status']}</b>\n"
             f"🕓 Создана: {r['created_at']}\n🔄 Обновлена: {r['updated_at']}\n")
     if r["receipt_caption"]:
-        text += f"\n💬 Сообщение клиента:\n{r['receipt_caption']}"
+        text += f"\n💬 Данные от клиента:\n{r['receipt_caption']}"
     active = r["status"] in ("new", "checking")
     await c.message.edit_text(text, reply_markup=req_view_ikb(num, active))
     if r["receipt_file_id"]:
@@ -859,35 +787,25 @@ async def a_req_ok(c: CallbackQuery):
         await c.answer("Заявка уже обработана", show_alert=True)
         return
     set_status(num, "confirmed", admin_id=c.from_user.id)
-
-    # Для пополнения (buy) — начисляем GRAM. Для вывода (withdraw) — списываем GRAM с баланса.
     with db() as conn:
         if r["type"] == "withdraw":
-            conn.execute(
-                "UPDATE users SET balance = MAX(0, COALESCE(balance,0) - ?) WHERE user_id=?",
-                (r["gram"], r["user_id"]),
-            )
+            conn.execute("UPDATE users SET balance = MAX(0, COALESCE(balance,0) - ?) WHERE user_id=?",
+                         (r["gram"], r["user_id"]))
         else:
-            conn.execute(
-                "UPDATE users SET balance = COALESCE(balance,0) + ? WHERE user_id=?",
-                (r["gram"], r["user_id"]),
-            )
+            conn.execute("UPDATE users SET balance = COALESCE(balance,0) + ? WHERE user_id=?",
+                         (r["gram"], r["user_id"]))
         st = conn.execute("SELECT * FROM admin_stats WHERE admin_id=?", (c.from_user.id,)).fetchone()
-        add_rub = r["amount"] if r["currency"] == "RUB" else 0
-        add_uah = r["amount"] if r["currency"] == "UAH" else 0
         if st:
-            conn.execute("UPDATE admin_stats SET processed_count=processed_count+1, turnover_rub=turnover_rub+?, turnover_uah=turnover_uah+? WHERE admin_id=?",
-                         (add_rub, add_uah, c.from_user.id))
+            conn.execute("UPDATE admin_stats SET processed_count=processed_count+1, turnover_rub=turnover_rub+? WHERE admin_id=?",
+                         (r["amount"], c.from_user.id))
         else:
-            conn.execute("INSERT INTO admin_stats(admin_id, processed_count, turnover_rub, turnover_uah) VALUES(?,1,?,?)",
-                         (c.from_user.id, add_rub, add_uah))
-
+            conn.execute("INSERT INTO admin_stats(admin_id, processed_count, turnover_rub) VALUES(?,1,?)",
+                         (c.from_user.id, r["amount"]))
     try:
         await c.message.edit_reply_markup(reply_markup=req_view_ikb(num, False))
     except Exception:
         pass
     await c.answer("Подтверждено")
-
     if r["type"] == "withdraw":
         msg = f"✅ Вывод подтверждён. Заявка <code>{num}</code>. С вашего баланса списано <b>{r['gram']}</b> GRAM."
     else:
@@ -918,6 +836,7 @@ async def a_req_no(c: CallbackQuery):
     except Exception:
         pass
 
+# ---------- ПРОЧЕЕ В АДМИНКЕ ----------
 @dp.callback_query(F.data == "a_profile")
 async def a_profile(c: CallbackQuery):
     if not check_admin_cb(c):
@@ -928,12 +847,10 @@ async def a_profile(c: CallbackQuery):
         st = conn.execute("SELECT * FROM admin_stats WHERE admin_id=?", (uid,)).fetchone()
     cnt = st["processed_count"] if st else 0
     tr_rub = st["turnover_rub"] if st else 0
-    tr_uah = st["turnover_uah"] if st else 0
     role = "👑 Главный администратор" if uid == MAIN_ADMIN_ID else "👤 Администратор"
     text = (f"👤 <b>Профиль администратора</b>\n\n🆔 <code>{uid}</code>\n👑 Роль: {role}\n\n"
             f"📦 Обработано заявок: <b>{cnt}</b>\n"
-            f"💰 Оборот RUB: <b>{tr_rub:.2f} RUB</b>\n"
-            f"💰 Оборот UAH: <b>{tr_uah:.2f} UAH</b>")
+            f"💰 Оборот RUB: <b>{tr_rub:.2f} RUB</b>")
     await c.message.edit_text(text, reply_markup=admin_back_ikb())
     await c.answer()
 
@@ -1004,16 +921,7 @@ async def a_rate_rub(c: CallbackQuery):
         await c.answer("⛔ Доступ запрещён", show_alert=True)
         return
     admin_state[c.from_user.id] = "rate_rub"
-    await c.message.edit_text(f"💱 Текущий курс: 1 GRAM = <b>{get_rate('RUB'):.2f} RUB</b>\n\nВведите новый курс:", reply_markup=admin_back_ikb())
-    await c.answer()
-
-@dp.callback_query(F.data == "a_rate_uah")
-async def a_rate_uah(c: CallbackQuery):
-    if not check_admin_cb(c):
-        await c.answer("⛔ Доступ запрещён", show_alert=True)
-        return
-    admin_state[c.from_user.id] = "rate_uah"
-    await c.message.edit_text(f"💱 Текущий курс: 1 GRAM = <b>{get_rate('UAH'):.2f} UAH</b>\n\nВведите новый курс:", reply_markup=admin_back_ikb())
+    await c.message.edit_text(f"💱 Текущий курс: 1 GRAM = <b>{get_rate():.2f} RUB</b>\n\nВведите новый курс:", reply_markup=admin_back_ikb())
     await c.answer()
 
 @dp.callback_query(F.data == "a_reqs")
@@ -1021,29 +929,8 @@ async def a_reqs(c: CallbackQuery):
     if not check_admin_cb(c):
         await c.answer("⛔ Доступ запрещён", show_alert=True)
         return
-    await c.message.edit_text("💳 <b>Реквизиты для оплаты (покупка GRAM)</b>\n\nВыберите язык:", reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🇷🇺 Реквизиты RU", callback_data="r_ru")],
-        [InlineKeyboardButton(text="🇺🇦 Реквізити UA", callback_data="r_ua")],
-        [InlineKeyboardButton(text="🏠 В меню админки", callback_data="a_menu")],
-    ]))
-    await c.answer()
-
-@dp.callback_query(F.data == "r_ru")
-async def a_reqs_ru(c: CallbackQuery):
-    if not check_admin_cb(c):
-        await c.answer("⛔ Доступ запрещён", show_alert=True)
-        return
     admin_state[c.from_user.id] = "reqs_ru"
-    await c.message.edit_text(f"🇷🇺 Текущие реквизиты RU:\n\n{get_setting('requisites_ru')}\n\nОтправьте новый текст:", reply_markup=admin_back_ikb())
-    await c.answer()
-
-@dp.callback_query(F.data == "r_ua")
-async def a_reqs_ua(c: CallbackQuery):
-    if not check_admin_cb(c):
-        await c.answer("⛔ Доступ запрещён", show_alert=True)
-        return
-    admin_state[c.from_user.id] = "reqs_ua"
-    await c.message.edit_text(f"🇺🇦 Текущие реквизиты UA:\n\n{get_setting('requisites_ua')}\n\nОтправьте новый текст:", reply_markup=admin_back_ikb())
+    await c.message.edit_text(f"💳 Текущие реквизиты:\n\n{get_setting('requisites_ru')}\n\nОтправьте новый текст:", reply_markup=admin_back_ikb())
     await c.answer()
 
 @dp.callback_query(F.data == "a_texts")
@@ -1052,11 +939,9 @@ async def a_texts(c: CallbackQuery):
         await c.answer("⛔ Доступ запрещён", show_alert=True)
         return
     await c.message.edit_text("📝 <b>Тексты бота</b>", reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🇷🇺 Приветствие", callback_data="t_welcome_ru")],
-        [InlineKeyboardButton(text="🇺🇦 Привітання", callback_data="t_welcome_ua")],
-        [InlineKeyboardButton(text="🇷🇺 Как это работает", callback_data="t_about_ru")],
-        [InlineKeyboardButton(text="🇺🇦 Як це працює", callback_data="t_about_ua")],
-        [InlineKeyboardButton(text="🏠 В меню админки", callback_data="a_menu")],
+        [InlineKeyboardButton(text="Приветствие", callback_data="t_welcome")],
+        [InlineKeyboardButton(text="Как это работает", callback_data="t_about")],
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")],
     ]))
     await c.answer()
 
@@ -1065,9 +950,10 @@ async def a_text_edit(c: CallbackQuery):
     if not check_admin_cb(c):
         await c.answer("⛔ Доступ запрещён", show_alert=True)
         return
-    key = f"text_{c.data[2:]}"
-    admin_state[c.from_user.id] = key
-    cur = get_setting(key, DEFAULT_SETTINGS.get(key, ""))
+    key_map = {"t_welcome": "text_welcome", "t_about": "text_about"}
+    setting_key = key_map.get(c.data, "text_welcome")
+    admin_state[c.from_user.id] = setting_key
+    cur = get_setting(setting_key, DEFAULT_SETTINGS.get(setting_key, ""))
     await c.message.edit_text(f"Текущий текст:\n\n{cur}\n\nОтправьте новый текст:", reply_markup=admin_back_ikb())
     await c.answer()
 
@@ -1167,24 +1053,157 @@ async def cmd_del_review(m: Message):
     else:
         await m.answer("Отзыв не найден.")
 
-@dp.message(F.photo | F.document)
-async def c_receipt_file(m: Message):
-    uid = m.from_user.id
-    num = awaiting_receipt.pop(uid, None)
-    if not num:
+# ---------- РАССЫЛКА ----------
+@dp.callback_query(F.data == "a_broadcast")
+async def a_broadcast(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
         return
-    r = get_request(num)
-    if not r or r["status"] not in ("new", "checking"):
-        await m.answer("Заявка уже неактуальна.")
-        return
-    file_id = m.photo[-1].file_id if m.photo else m.document.file_id
-    cap = m.caption or ""
-    with db() as conn:
-        conn.execute("UPDATE requests SET receipt_file_id=?, receipt_caption=?, status='checking', updated_at=? WHERE number=?",
-                     (file_id, cap, now_iso(), num))
-    await m.answer(T(uid, "✅ Чек получен и передан администратору на проверку.", "✅ Чек отримано та передано адміністратору на перевірку."), reply_markup=back_ikb(uid))
-    await notify_receipt(num, file_id, cap)
+    broadcast_state[c.from_user.id] = {"stage": "photo", "photo_id": None, "text": None}
+    await c.message.edit_text(
+        "📣 <b>Рассылка</b>\n\n"
+        "Шаг 1 из 2: отправьте <b>фотографию</b> (необязательно).\n"
+        "Можно пропустить — нажмите кнопку ниже.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="⏭ Пропустить фото", callback_data="bc_skip_photo")],
+            [InlineKeyboardButton(text="❌ Отмена", callback_data="bc_cancel")],
+        ]),
+    )
+    await c.answer()
 
+@dp.callback_query(F.data == "bc_skip_photo")
+async def bc_skip_photo(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    st = broadcast_state.get(c.from_user.id) or {}
+    st["photo_id"] = None
+    st["stage"] = "text"
+    broadcast_state[c.from_user.id] = st
+    await c.message.edit_text(
+        "📣 <b>Рассылка</b>\n\n"
+        "Шаг 2 из 2: отправьте <b>текст</b> рассылки следующим сообщением.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="❌ Отмена", callback_data="bc_cancel")],
+        ]),
+    )
+    await c.answer()
+
+@dp.callback_query(F.data == "bc_cancel")
+async def bc_cancel(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    broadcast_state.pop(c.from_user.id, None)
+    await c.message.edit_text("Рассылка отменена.", reply_markup=admin_menu_ikb())
+    await c.answer()
+
+@dp.callback_query(F.data == "bc_confirm_photo")
+async def bc_confirm_photo(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    st = broadcast_state.get(c.from_user.id)
+    if not st:
+        await c.answer("Рассылка неактивна", show_alert=True)
+        return
+    st["stage"] = "text"
+    broadcast_state[c.from_user.id] = st
+    await c.message.edit_text(
+        "📣 <b>Рассылка</b>\n\nФото сохранено.\nШаг 2 из 2: отправьте <b>текст</b> рассылки.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="❌ Отмена", callback_data="bc_cancel")],
+        ]),
+    )
+    await c.answer()
+
+@dp.callback_query(F.data == "bc_confirm_send")
+async def bc_confirm_send(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    st = broadcast_state.pop(c.from_user.id, None)
+    if not st:
+        await c.answer("Рассылка неактивна", show_alert=True)
+        return
+    photo_id = st.get("photo_id")
+    text = st.get("text") or ""
+    await c.message.edit_text("⏳ Рассылка запущена...", reply_markup=admin_menu_ikb())
+    await c.answer()
+    sent = 0
+    failed = 0
+    for uid in all_user_ids():
+        try:
+            if photo_id:
+                await bot.send_photo(uid, photo_id, caption=text)
+            else:
+                await bot.send_message(uid, text)
+            sent += 1
+            await asyncio.sleep(0.05)
+        except Exception:
+            failed += 1
+    try:
+        await bot.send_message(c.from_user.id, f"✅ Рассылка завершена.\nОтправлено: <b>{sent}</b>\nОшибок: <b>{failed}</b>")
+    except Exception:
+        pass
+
+# ---------- ФОТО / ДОКУМЕНТ ----------
+@dp.message(F.photo | F.document)
+async def c_photo_router(m: Message):
+    uid = m.from_user.id
+    # 1) Рассылка: если админ в процессе отправки фото
+    if is_admin(uid) and broadcast_state.get(uid, {}).get("stage") == "photo":
+        file_id = m.photo[-1].file_id if m.photo else m.document.file_id
+        broadcast_state[uid]["photo_id"] = file_id
+        await m.answer(
+            "📷 Фото получено. Подтвердите или удалите:",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="✅ Подтвердить фото", callback_data="bc_confirm_photo"),
+                 InlineKeyboardButton(text="❌ Удалить", callback_data="bc_delete_photo")],
+                [InlineKeyboardButton(text="⏭ Пропустить фото", callback_data="bc_skip_photo")],
+                [InlineKeyboardButton(text="❌ Отмена", callback_data="bc_cancel")],
+            ]),
+        )
+        return
+
+    # 2) Чек по заявке
+    num = awaiting_receipt.pop(uid, None)
+    if num:
+        r = get_request(num)
+        if not r or r["status"] not in ("new", "checking"):
+            await m.answer("Заявка уже неактуальна.")
+            return
+        file_id = m.photo[-1].file_id if m.photo else m.document.file_id
+        cap = m.caption or ""
+        with db() as conn:
+            conn.execute("UPDATE requests SET receipt_file_id=?, receipt_caption=?, status='checking', updated_at=? WHERE number=?",
+                         (file_id, cap, now_iso(), num))
+        await m.answer("✅ Чек получен и передан администратору на проверку.", reply_markup=back_ikb())
+        await notify_receipt(num, file_id, cap)
+        return
+
+@dp.callback_query(F.data == "bc_delete_photo")
+async def bc_delete_photo(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    st = broadcast_state.get(c.from_user.id)
+    if not st:
+        await c.answer("Рассылка неактивна", show_alert=True)
+        return
+    st["photo_id"] = None
+    st["stage"] = "photo"
+    broadcast_state[c.from_user.id] = st
+    await c.message.edit_text(
+        "Фото удалено. Отправьте новое фото или нажмите «Пропустить».",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="⏭ Пропустить фото", callback_data="bc_skip_photo")],
+            [InlineKeyboardButton(text="❌ Отмена", callback_data="bc_cancel")],
+        ]),
+    )
+    await c.answer()
+
+# ---------- ТЕКСТОВЫЙ РОУТЕР ----------
 @dp.message()
 async def text_router(m: Message):
     uid = m.from_user.id
@@ -1192,7 +1211,24 @@ async def text_router(m: Message):
     if not text or text.startswith("/"):
         return
 
-    # Если ждём реквизиты клиента для вывода
+    # 1) Рассылка: шаг текста
+    if is_admin(uid) and broadcast_state.get(uid, {}).get("stage") == "text":
+        st = broadcast_state[uid]
+        st["text"] = text
+        broadcast_state[uid] = st
+        preview = text
+        if len(preview) > 800:
+            preview = preview[:800] + "..."
+        await m.answer(
+            f"📝 <b>Предпросмотр текста рассылки:</b>\n\n{preview}",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="✅ Отправить всем", callback_data="bc_confirm_send")],
+                [InlineKeyboardButton(text="❌ Отмена", callback_data="bc_cancel")],
+            ]),
+        )
+        return
+
+    # 2) Ожидание реквизитов (TON-кошелёк или @username) для вывода
     w_num = awaiting_withdraw_reqs.get(uid)
     if w_num:
         r = get_request(w_num)
@@ -1200,21 +1236,18 @@ async def text_router(m: Message):
             with db() as conn:
                 conn.execute(
                     "UPDATE requests SET receipt_caption=?, updated_at=? WHERE number=?",
-                    (f"Реквизиты клиента: {text}", now_iso(), w_num),
+                    (f"Кошелёк/username для вывода: {text}", now_iso(), w_num),
                 )
             awaiting_withdraw_reqs.pop(uid, None)
             await m.answer(
-                T(uid,
-                  "✅ Реквизиты получены и переданы администратору.\n\nОжидайте подтверждения вывода.",
-                  "✅ Реквізити отримано та передано адміністратору.\n\nОчікуйте підтвердження виводу."),
-                reply_markup=back_ikb(uid),
+                "✅ Данные для вывода получены и переданы администратору.\n\nОжидайте подтверждения.",
+                reply_markup=back_to_menu_ikb(),
             )
-            # Уведомим админов текстом
             for adm in admin_ids():
                 try:
                     await bot.send_message(
                         adm,
-                        f"📎 <b>Реквизиты клиента по заявке {w_num}</b>\n\n"
+                        f"📎 <b>Данные для вывода по заявке {w_num}</b>\n\n"
                         f"👤 @{r['username'] or '—'} — <code>{r['user_id']}</code>\n"
                         f"💎 К выводу: {r['gram']} GRAM\n\n{text}",
                         reply_markup=req_action_ikb(w_num),
@@ -1225,8 +1258,8 @@ async def text_router(m: Message):
             awaiting_withdraw_reqs.pop(uid, None)
         return
 
+    # 3) Пароль админа
     state = admin_state.get(uid)
-
     if state == "await_password":
         locked_until = is_locked(uid)
         if locked_until:
@@ -1248,8 +1281,9 @@ async def text_router(m: Message):
                 await m.answer(f"❌ Неверный пароль. Осталось попыток: <b>{left}</b>.")
         return
 
+    # 4) Вводы в админке
     if is_admin(uid) and state:
-        if state in ("rate_rub", "rate_uah"):
+        if state == "rate_rub":
             try:
                 v = float(text.replace(",", "."))
                 if v <= 0:
@@ -1257,11 +1291,9 @@ async def text_router(m: Message):
             except ValueError:
                 await m.answer("Введите положительное число, например 85 или 87.5")
                 return
-            key = "rate_rub" if state == "rate_rub" else "rate_uah"
-            cur = "RUB" if state == "rate_rub" else "UAH"
-            set_setting(key, str(v))
+            set_setting("rate_rub", str(v))
             admin_state.pop(uid, None)
-            await m.answer(f"✅ Курс обновлён: 1 GRAM = {v:.2f} {cur}", reply_markup=admin_menu_ikb())
+            await m.answer(f"✅ Курс обновлён: 1 GRAM = {v:.2f} RUB", reply_markup=admin_menu_ikb())
             return
         if state == "give_gram_uid":
             if not text.isdigit():
@@ -1289,14 +1321,9 @@ async def text_router(m: Message):
         if state == "reqs_ru":
             set_setting("requisites_ru", text)
             admin_state.pop(uid, None)
-            await m.answer("✅ Реквизиты RU сохранены.", reply_markup=admin_menu_ikb())
+            await m.answer("✅ Реквизиты сохранены.", reply_markup=admin_menu_ikb())
             return
-        if state == "reqs_ua":
-            set_setting("requisites_ua", text)
-            admin_state.pop(uid, None)
-            await m.answer("✅ Реквізити UA збережено.", reply_markup=admin_menu_ikb())
-            return
-        if state.startswith("text_"):
+        if state in ("text_welcome", "text_about"):
             set_setting(state, text)
             admin_state.pop(uid, None)
             await m.answer("✅ Текст сохранён.", reply_markup=admin_menu_ikb())
@@ -1318,71 +1345,57 @@ async def text_router(m: Message):
             await m.answer("✅ Поддержка сохранена.", reply_markup=admin_menu_ikb())
             return
 
-    lang = user_lang(uid)
-    cur = user_currency(uid)
+    # 5) Клиентский ввод (только если пользователь нажал «Купить», «Вывод» или «Курс»)
+    mode = (pending_buy.get(uid) or {}).get("mode")
+    if not mode:
+        # Не понял текст — просто показываем подсказку, НЕ создаём заявку
+        await m.answer(
+            "Я не понял сообщение.\n\n"
+            "Пожалуйста, выберите действие в меню 👇",
+            reply_markup=main_menu_ikb(),
+        )
+        return
+
     val, err = parse_gram(text)
     if val is None:
         if err == "step":
-            msg = ("⚠️ Введите сумму, кратную 0.01.\n\nПримеры: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>."
-                   if lang == "ru"
-                   else "⚠️ Введіть суму, кратну 0.01.\n\nПриклади: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>.")
+            msg = ("⚠️ Введите сумму, кратную 0.01.\n\nПримеры: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>.")
         elif err == "range":
-            msg = (f"⚠️ Допустимый диапазон: от {MIN_GRAM} до {MAX_GRAM} GRAM."
-                   if lang == "ru"
-                   else f"⚠️ Допустимий діапазон: від {MIN_GRAM} до {MAX_GRAM} GRAM.")
+            msg = f"⚠️ Допустимый диапазон: от {MIN_GRAM} до {MAX_GRAM} GRAM."
         else:
             msg = "⚠️ Введите число GRAM."
-        await m.answer(msg, reply_markup=back_ikb(uid))
+        await m.answer(msg, reply_markup=back_ikb())
         return
 
-    state_buy = pending_buy.get(uid)
-    mode = state_buy.get("mode", "buy") if state_buy else "buy"
-    rate = get_rate(cur)
+    rate = get_rate()
     amount = round(val * rate, 2)
-    pending_buy[uid] = {"gram": val, "amount": amount, "currency": cur, "mode": mode}
+    pending_buy[uid] = {"gram": val, "amount": amount, "mode": mode}
 
     if mode == "rate":
-        if lang == "ru":
-            out = (f"💱 <b>Результат расчёта</b>\n\nКоличество: <b>{val} GRAM</b>\n"
-                   f"Курс: 1 GRAM = {rate:.2f} RUB\nСтоимость: <b>{amount:.2f} RUB</b>")
-        else:
-            out = (f"💱 <b>Результат розрахунку</b>\n\nКількість: <b>{val} GRAM</b>\n"
-                   f"Курс: 1 GRAM = {rate:.2f} UAH\nВартість: <b>{amount:.2f} UAH</b>")
+        out = (f"💱 <b>Результат расчёта</b>\n\nКоличество: <b>{val} GRAM</b>\n"
+               f"Курс: 1 GRAM = {rate:.2f} RUB\nСтоимость: <b>{amount:.2f} RUB</b>")
         pending_buy.pop(uid, None)
-        await m.answer(out, reply_markup=back_ikb(uid))
+        await m.answer(out, reply_markup=back_ikb())
         return
 
     if mode == "withdraw":
         bal = balance_of(uid)
         if val > bal:
             await m.answer(
-                T(uid,
-                  f"⚠️ Недостаточно GRAM для вывода.\n\nВаш баланс: <b>{bal:.2f} GRAM</b>\nЗапрошено: <b>{val} GRAM</b>.",
-                  f"⚠️ Недостатньо GRAM для виводу.\n\nВаш баланс: <b>{bal:.2f} GRAM</b>\nЗапитано: <b>{val} GRAM</b>."),
-                reply_markup=back_ikb(uid),
-            )
+                f"⚠️ Недостаточно GRAM для вывода.\n\nВаш баланс: <b>{bal:.2f} GRAM</b>\nЗапрошено: <b>{val} GRAM</b>.",
+                reply_markup=back_ikb())
             pending_buy.pop(uid, None)
             return
-        if lang == "ru":
-            txt = (f"📤 <b>Подтверждение вывода</b>\n\n"
-                   f"Количество GRAM: <b>{val}</b>\n"
-                   f"Ваш баланс: <b>{bal:.2f} GRAM</b>\n\n"
-                   "После подтверждения вы укажете свои реквизиты для получения средств.\n\nПодтвердить?")
-        else:
-            txt = (f"📤 <b>Підтвердження виводу</b>\n\n"
-                   f"Кількість GRAM: <b>{val}</b>\n"
-                   f"Ваш баланс: <b>{bal:.2f} GRAM</b>\n\n"
-                   "Після підтвердження ви вкажете свої реквізити для отримання коштів.\n\nПідтвердити?")
-        await m.answer(txt, reply_markup=confirm_ikb(uid))
+        txt = (f"📤 <b>Подтверждение вывода</b>\n\n"
+               f"Количество GRAM: <b>{val}</b>\n"
+               f"Ваш баланс: <b>{bal:.2f} GRAM</b>\n\n"
+               "После подтверждения вы укажете TON-кошелёк или @username в Telegram.\n\nПодтвердить?")
+        await m.answer(txt, reply_markup=confirm_ikb())
         return
 
-    if lang == "ru":
-        txt = (f"💎 <b>Расчёт стоимости</b>\n\nКоличество: <b>{val} GRAM</b>\n"
-               f"Курс: 1 GRAM = {rate:.2f} RUB\nК оплате: <b>{amount:.2f} RUB</b>\n\nПодтвердить заявку?")
-    else:
-        txt = (f"💎 <b>Розрахунок вартості</b>\n\nКількість: <b>{val} GRAM</b>\n"
-               f"Курс: 1 GRAM = {rate:.2f} UAH\nДо сплати: <b>{amount:.2f} UAH</b>\n\nПідтвердити заявку?")
-    await m.answer(txt, reply_markup=confirm_ikb(uid))
+    txt = (f"💎 <b>Расчёт стоимости</b>\n\nКоличество: <b>{val} GRAM</b>\n"
+           f"Курс: 1 GRAM = {rate:.2f} RUB\nК оплате: <b>{amount:.2f} RUB</b>\n\nПодтвердить заявку?")
+    await m.answer(txt, reply_markup=confirm_ikb())
 
 # ---------- АВТООТМЕНА ----------
 async def expiry_worker():
@@ -1396,10 +1409,7 @@ async def expiry_worker():
                 ).fetchall()
             for r in rows:
                 set_status(r["number"], "expired")
-                lang = user_lang(r["user_id"])
-                msg = (f"⏱ <b>Заявка {r['number']} автоматически отменена</b>\n\nОплата/реквизиты не поступили в течение {EXPIRY_MINUTES} минут."
-                       if lang == "ru"
-                       else f"⏱ <b>Заявка {r['number']} автоматично скасована</b>\n\nОплата/реквізити не надійшли протягом {EXPIRY_MINUTES} хвилин.")
+                msg = f"⏱ <b>Заявка {r['number']} автоматически отменена</b>\n\nВремя ожидания истекло ({EXPIRY_MINUTES} мин)."
                 try:
                     await bot.send_message(r["user_id"], msg)
                 except Exception:
@@ -1558,6 +1568,7 @@ async def api_upgrade_spin(request: Request):
         add_balance(uid, -bet)
     return {"win": is_win, "chance": round(chance * 100, 2), "balance": balance_of(uid)}
 
+# ---------- ЗАПУСК ----------
 async def run_api():
     config = uvicorn.Config(app, host="0.0.0.0", port=PORT, log_level="info")
     server = uvicorn.Server(config)
