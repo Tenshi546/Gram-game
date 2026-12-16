@@ -1,6 +1,6 @@
 # ============================================================
-# GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP (ФИНАЛ 2026)
-# main.py — ЧАСТЬ A из 2
+# GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP (ФИНАЛ)
+# main.py — ЧАСТЬ 1 из 2
 # ============================================================
 
 import asyncio
@@ -29,7 +29,6 @@ from fastapi.staticfiles import StaticFiles
 import uvicorn
 import pathlib
 
-# ---------- ENV ----------
 BOT_TOKEN = os.getenv("CLIENT_BOT_TOKEN", "") or os.getenv("BOT_TOKEN", "")
 MAIN_ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 WEBAPP_URL = os.getenv("WEBAPP_URL", "")
@@ -51,7 +50,6 @@ ANTI_DRAIN_THRESHOLD = 0.60
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 log = logging.getLogger("gramm")
 
-# ---------- DB ----------
 def db():
     c = sqlite3.connect(DB_PATH)
     c.row_factory = sqlite3.Row
@@ -206,6 +204,7 @@ def admin_ids():
 def balance_of(uid):
     u = get_user(uid)
     return float(u["balance"] or 0) if u else 0.0
+
 def add_balance(uid, delta):
     with db() as c:
         c.execute(
@@ -213,7 +212,6 @@ def add_balance(uid, delta):
             (delta, uid),
         )
 
-# ---------- КЕЙСЫ (14 штук: 0.05, 0.1, 0.3, 0.5, 1, 2, 3, 5, 7, 10, 12, 13, 15, 20) ----------
 CASES = [
     {"id": "c005", "name": "Копейка",    "price": 0.05, "emoji": "🪙", "color": "#64748b",
      "drops": [(60, 0.0), (20, 0.03), (13, 0.05), (6, 0.10), (1, 0.25)]},
@@ -264,7 +262,6 @@ def case_open(cid, uid):
             return c, win
     return c, c["drops"][-1][1]
 
-# ---------- МИНЁР ----------
 MINES_TABLE = {
     3: [1.13, 1.27, 1.39, 1.46, 1.58, 1.71, 1.85, 2.00, 2.20, 2.45, 2.75, 3.10, 3.55],
     4: [1.19, 1.37, 1.54, 1.68, 1.85, 2.05, 2.30, 2.60, 2.95, 3.40, 3.95, 4.65, 5.60],
@@ -285,7 +282,6 @@ def mines_multiplier(mines, opened):
         return 1.0
     return arr[min(opened - 1, len(arr) - 1)]
 
-# ---------- АПГРЕЙДЕР ----------
 def upgrade_chance(amount, win, uid=None):
     if win <= 0:
         return 0
@@ -297,9 +293,9 @@ def upgrade_chance(amount, win, uid=None):
     raw *= 0.88
     return max(0.0, min(MAX_UPGRADE_CHANCE, raw))
 
-# === КОНЕЦ ЧАСТИ A ===
+# === КОНЕЦ ЧАСТИ 1 ===
 # ============================================================
-# main.py — ЧАСТЬ B из 2
+# main.py — ЧАСТЬ 2 из 2
 # ============================================================
 
 bot = Bot(token=BOT_TOKEN or "0:placeholder", default=DefaultBotProperties(parse_mode=ParseMode.HTML))
@@ -417,12 +413,12 @@ async def c_rate(c: CallbackQuery):
     if user_lang(uid) == "ru":
         text = (f"💱 <b>Текущий курс</b>\n\n"
                 f"1 GRAM = <b>{rate:.2f} RUB</b>\n\n"
-                f"Минимум: {MIN_BET} GRAM\nМаксимум: {MAX_GRAM} GRAM\nШаг: 0.01 GRAM\n\n"
+                f"Минимум: {MIN_GRAM} GRAM\nМаксимум: {MAX_GRAM} GRAM\nШаг: 0.01 GRAM\n\n"
                 "Введите количество GRAM для расчёта:")
     else:
         text = (f"💱 <b>Поточний курс</b>\n\n"
                 f"1 GRAM = <b>{rate:.2f} UAH</b>\n\n"
-                f"Мінімум: {MIN_BET} GRAM\nМаксимум: {MAX_GRAM} GRAM\nКрок: 0.01 GRAM\n\n"
+                f"Мінімум: {MIN_GRAM} GRAM\nМаксимум: {MAX_GRAM} GRAM\nКрок: 0.01 GRAM\n\n"
                 "Введіть кількість GRAM для розрахунку:")
     await c.message.edit_text(text, reply_markup=back_ikb(uid))
     await c.answer()
@@ -442,12 +438,12 @@ async def c_buy(c: CallbackQuery):
     pending_buy[uid] = {"mode": "buy"}
     if user_lang(uid) == "ru":
         text = (f"💎 <b>Покупка GRAM</b>\n\n"
-                f"Введите количество GRAM (от {MIN_BET} до {MAX_GRAM}, шаг 0.01).\n\n"
-                "Примеры: <code>0.05</code>, <code>0.1</code>, <code>0.5</code>, <code>1.2</code>, <code>10.5</code>.")
+                f"Введите количество GRAM (от {MIN_GRAM} до {MAX_GRAM}, шаг 0.01).\n\n"
+                "Примеры: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>.")
     else:
         text = (f"💎 <b>Купівля GRAM</b>\n\n"
-                f"Введіть кількість GRAM (від {MIN_BET} до {MAX_GRAM}, крок 0.01).\n\n"
-                "Приклади: <code>0.05</code>, <code>0.1</code>, <code>0.5</code>, <code>1.2</code>, <code>10.5</code>.")
+                f"Введіть кількість GRAM (від {MIN_GRAM} до {MAX_GRAM}, крок 0.01).\n\n"
+                "Приклади: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>.")
     await c.message.edit_text(text, reply_markup=back_ikb(uid))
     await c.answer()
 
@@ -464,8 +460,8 @@ async def c_withdraw(c: CallbackQuery):
         return
     pending_buy[uid] = {"mode": "withdraw"}
     await c.message.edit_text(
-        T(uid, f"📤 <b>Заявка на вывод</b>\n\nВведите количество GRAM (от {MIN_BET} до {MAX_GRAM}, шаг 0.01):",
-             f"📤 <b>Заявка на вивід</b>\n\nВведіть кількість GRAM (від {MIN_BET} до {MAX_GRAM}, крок 0.01):"),
+        T(uid, f"📤 <b>Заявка на вывод</b>\n\nВведите количество GRAM (от {MIN_GRAM} до {MAX_GRAM}, шаг 0.01):",
+             f"📤 <b>Заявка на вивід</b>\n\nВведіть кількість GRAM (від {MIN_GRAM} до {MAX_GRAM}, крок 0.01):"),
         reply_markup=back_ikb(uid))
     await c.answer()
 
@@ -1200,13 +1196,13 @@ async def text_router(m: Message):
     val, err = parse_gram(text)
     if val is None:
         if err == "step":
-            msg = ("⚠️ Введите сумму, кратную 0.01.\n\nПримеры: <code>0.05</code>, <code>0.1</code>, <code>0.5</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>."
+            msg = ("⚠️ Введите сумму, кратную 0.01.\n\nПримеры: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>."
                    if lang == "ru"
-                   else "⚠️ Введіть суму, кратну 0.01.\n\nПриклади: <code>0.05</code>, <code>0.1</code>, <code>0.5</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>.")
+                   else "⚠️ Введіть суму, кратну 0.01.\n\nПриклади: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>.")
         elif err == "range":
-            msg = ("⚠️ Допустимый диапазон: от 0.05 до 250 GRAM."
+            msg = (f"⚠️ Допустимый диапазон: от {MIN_GRAM} до {MAX_GRAM} GRAM."
                    if lang == "ru"
-                   else "⚠️ Допустимий діапазон: від 0.05 до 250 GRAM.")
+                   else f"⚠️ Допустимий діапазон: від {MIN_GRAM} до {MAX_GRAM} GRAM.")
         else:
             msg = "⚠️ Введите число GRAM."
         await m.answer(msg, reply_markup=back_ikb(uid))
