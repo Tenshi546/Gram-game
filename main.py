@@ -1,6 +1,6 @@
 # ============================================================
 # GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP + РАССЫЛКА
-# main.py — v6 (полная версия с системой отзывов после вывода)
+# main.py — v7 (с проверкой подписки на канал)
 # ============================================================
 
 import asyncio
@@ -34,6 +34,9 @@ BOT_TOKEN = os.getenv("CLIENT_BOT_TOKEN", "") or os.getenv("BOT_TOKEN", "")
 MAIN_ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 WEBAPP_URL = os.getenv("WEBAPP_URL", "")
 PORT = int(os.getenv("PORT", "8080"))
+
+CHANNEL_ID = "@gram_game_go"
+CHANNEL_URL = "https://t.me/gram_game_go"
 
 ADMIN_PASSWORD = "WERIF_ADMiN_135!=END"
 MAX_FAILED = 3
@@ -200,6 +203,11 @@ def init_db():
             text TEXT, enabled INTEGER DEFAULT 1,
             photo TEXT, caption TEXT, cb TEXT
         );
+        CREATE TABLE IF NOT EXISTS subscriptions (
+            user_id INTEGER PRIMARY KEY,
+            subscribed INTEGER DEFAULT 0,
+            checked_at TEXT
+        );
         """)
         for k, v in DEFAULT_SETTINGS.items():
             c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))
@@ -341,6 +349,29 @@ def log_admin_action(admin_id, action, target="", details=""):
             )
     except Exception as e:
         log.warning("log_admin_action error: %s", e)
+
+# ---------- ПОДПИСКА НА КАНАЛ ----------
+async def is_subscribed(user_id: int) -> bool:
+    """Проверка подписки на канал через getChatMember."""
+    try:
+        member = await bot.get_chat_member(chat_id=CHANNEL_ID, user_id=user_id)
+        return member.status in ("member", "administrator", "creator")
+    except Exception as e:
+        log.warning("is_subscribed error for %s: %s", user_id, e)
+        return False
+
+def save_subscription(uid, subscribed: bool):
+    with db() as c:
+        c.execute(
+            "INSERT INTO subscriptions(user_id,subscribed,checked_at) VALUES(?,?,?) "
+            "ON CONFLICT(user_id) DO UPDATE SET subscribed=excluded.subscribed, checked_at=excluded.checked_at",
+            (uid, 1 if subscribed else 0, now_iso()))
+
+def subscribe_ikb():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📢 Подписаться на канал", url=CHANNEL_URL)],
+        [InlineKeyboardButton(text="✅ Проверить подписку", callback_data="check_sub")],
+    ])
 
 # ---------- ЧЕРНОВИКИ ----------
 def get_draft(uid):
@@ -575,9 +606,8 @@ admin_state = {}
 in_admin_panel = set()
 broadcast_state = {}
 
-# Система отзывов после вывода
-review_state = {}       # uid -> {"step", "rating", "text", "request_number", "withdraw_gram", "withdraw_amount", "username", "first_name", "msg_id"}
-review_browse = {}      # uid -> {"index": int, "list": [ids]}
+review_state = {}
+review_browse = {}
 
 # ---------- КЛАВИАТУРЫ ----------
 def main_menu_ikb():
@@ -699,7 +729,6 @@ def admin_promo_ikb():
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")],
     ])
 
-# ---------- КЛАВИАТУРЫ ОТЗЫВОВ ----------
 def review_stars_ikb(current_rating=None):
     stars = []
     for i in range(1, 6):
@@ -766,11 +795,29 @@ def reset_access(uid):
 def check_admin_cb(c: CallbackQuery):
     return is_admin(c.from_user.id)
 
-# ---------- СТАРТ ----------
+# ---------- СТАРТ (С ПРОВЕРКОЙ ПОДПИСКИ) ----------
 @dp.message(CommandStart())
 async def cmd_start(m: Message):
     ensure_user(m.from_user.id, m.from_user.username, m.from_user.first_name)
     uid = m.from_user.id
+
+    # Админы всегда имеют доступ
+    if not is_admin(uid):
+        if not await is_subscribed(uid):
+            save_subscription(uid, False)
+            await m.answer(
+                "🔒 <b>Доступ ограничен</b>\n\n"
+                "━━━━━━━━━━━━━━━\n\n"
+                "Чтобы пользоваться ботом, подпишитесь на наш канал:\n"
+                f"👉 {CHANNEL_URL}\n\n"
+                "После подписки нажмите «✅ Проверить подписку».",
+                reply_markup=subscribe_ikb()
+            )
+            return
+        else:
+            save_subscription(uid, True)
+
+    # Подписан — показываем меню
     in_admin_panel.discard(uid)
     admin_state.pop(uid, None)
     pending_buy.pop(uid, None)
@@ -781,9 +828,31 @@ async def cmd_start(m: Message):
     await m.answer(get_setting("text_welcome", DEFAULT_SETTINGS["text_welcome"]), reply_markup=ReplyKeyboardRemove())
     await m.answer("🏠 <b>Главное меню</b>\n\nВыберите нужный раздел 👇", reply_markup=main_menu_ikb())
 
+@dp.callback_query(F.data == "check_sub")
+async def c_check_sub(c: CallbackQuery):
+    uid = c.from_user.id
+    if await is_subscribed(uid):
+        save_subscription(uid, True)
+        await c.message.edit_text("✅ <b>Подписка подтверждена!</b>\n\nДобро пожаловать в GRAMM 👋")
+        await c.message.answer(get_setting("text_welcome", DEFAULT_SETTINGS["text_welcome"]), reply_markup=ReplyKeyboardRemove())
+        await c.message.answer("🏠 <b>Главное меню</b>\n\nВыберите нужный раздел 👇", reply_markup=main_menu_ikb())
+        await c.answer("Подписка подтверждена")
+    else:
+        save_subscription(uid, False)
+        await c.answer(
+            "❌ Подписка не найдена.\n\nПодпишитесь на канал и нажмите «Проверить» ещё раз.",
+            show_alert=True
+        )
+
 @dp.callback_query(F.data == "m_menu")
 async def c_menu(c: CallbackQuery):
     uid = c.from_user.id
+    if not is_admin(uid) and not await is_subscribed(uid):
+        await c.message.edit_text(
+            "🔒 <b>Доступ ограничен</b>\n\nПодпишитесь на канал:",
+            reply_markup=subscribe_ikb())
+        await c.answer()
+        return
     pending_buy.pop(uid, None)
     awaiting_withdraw_reqs.pop(uid, None)
     awaiting_receipt_draft.pop(uid, None)
@@ -796,6 +865,10 @@ async def c_menu(c: CallbackQuery):
 @dp.callback_query(F.data == "m_back")
 async def c_back(c: CallbackQuery):
     uid = c.from_user.id
+    if not is_admin(uid) and not await is_subscribed(uid):
+        await c.message.edit_text("🔒 <b>Доступ ограничен</b>", reply_markup=subscribe_ikb())
+        await c.answer()
+        return
     pending_buy.pop(uid, None)
     awaiting_withdraw_reqs.pop(uid, None)
     awaiting_receipt_draft.pop(uid, None)
@@ -1643,7 +1716,6 @@ async def a_req_ok(c: CallbackQuery):
         pass
     await c.answer("Подтверждено")
 
-    # Уведомление клиенту
     if r["type"] == "withdraw":
         msg = f"✅ <b>Вывод подтверждён</b>\n\nЗаявка <code>{num}</code>\nСписано: <b>{r['gram']} GRAM</b>"
     else:
@@ -1653,9 +1725,30 @@ async def a_req_ok(c: CallbackQuery):
     except Exception:
         pass
 
-    # Если это вывод — просим оставить отзыв
     if r["type"] == "withdraw":
         await ask_for_review(r)
+
+@dp.callback_query(F.data.startswith("req_no:"))
+async def a_req_no(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    num = c.data.split(":", 1)[1]
+    r = get_request(num)
+    if not r or r["status"] in ("confirmed", "rejected", "expired"):
+        await c.answer("Заявка уже обработана", show_alert=True)
+        return
+    set_status(num, "rejected", admin_id=c.from_user.id)
+    log_admin_action(c.from_user.id, "reject_request", num, f"{r['type']} {r['gram']} GRAM")
+    try:
+        await c.message.edit_reply_markup(reply_markup=req_view_ikb(num, False))
+    except Exception:
+        pass
+    await c.answer("Отклонено")
+    try:
+        await bot.send_message(r["user_id"], f"❌ <b>Заявка отклонена</b>\n\nНомер: <code>{num}</code>")
+    except Exception:
+        pass
 
 # ---------- СИСТЕМА ОТЗЫВОВ ПОСЛЕ ВЫВОДА ----------
 async def ask_for_review(r):
@@ -2277,7 +2370,6 @@ async def a_rev_admin_del(c: CallbackQuery):
         await c.answer(f"🗑 Отзыв #{rid} удалён")
     else:
         await c.answer("Отзыв не найден", show_alert=True)
-    # Перерисуем список
     c.data = "a_reviews"
     await a_reviews(c)
 
@@ -2545,7 +2637,6 @@ async def text_router(m: Message):
     if not text or text.startswith("/"):
         return
 
-    # 1) Рассылка
     if is_admin(uid) and broadcast_state.get(uid, {}).get("stage") == "text":
         st = broadcast_state[uid]
         st["text"] = text
@@ -2562,7 +2653,6 @@ async def text_router(m: Message):
         )
         return
 
-    # 2) Отзыв после вывода: ввод текста
     st_rev = review_state.get(uid)
     if st_rev and st_rev.get("step") == "text":
         st_rev["text"] = text
@@ -2579,7 +2669,6 @@ async def text_router(m: Message):
         await m.answer(confirm_text, reply_markup=review_confirm_ikb())
         return
 
-    # 3) Ожидание реквизитов для вывода
     w_num = awaiting_withdraw_reqs.get(uid)
     if w_num:
         r = get_request(w_num)
@@ -2610,13 +2699,11 @@ async def text_router(m: Message):
             awaiting_withdraw_reqs.pop(uid, None)
         return
 
-    # 4) Промокод от клиента
     if uid in awaiting_promo_input:
         awaiting_promo_input.discard(uid)
         await handle_promo_input(m, text)
         return
 
-    # 5) Пароль админа
     state = admin_state.get(uid)
     if state == "await_password":
         locked_until = is_locked(uid)
@@ -2639,7 +2726,6 @@ async def text_router(m: Message):
                 await m.answer(f"❌ Неверный пароль. Осталось попыток: <b>{left}</b>.")
         return
 
-    # 6) Вводы в админке
     if is_admin(uid) and state:
         if state == "rate_rub":
             try:
@@ -2817,7 +2903,6 @@ async def text_router(m: Message):
             await m.answer("✅ Поддержка сохранена.", reply_markup=admin_menu_ikb())
             return
 
-    # 7) Клиентский ввод
     mode = (pending_buy.get(uid) or {}).get("mode")
     if not mode:
         await m.answer(
