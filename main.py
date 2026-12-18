@@ -1,6 +1,6 @@
 # ============================================================
 # GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP + РАССЫЛКА
-# main.py — ЧАСТЬ 1 из 2
+# main.py — УЛУЧШЕННАЯ ВЕРСИЯ
 # ============================================================
 
 import asyncio
@@ -105,6 +105,11 @@ def init_db():
             user_id INTEGER PRIMARY KEY,
             bet REAL, mines INTEGER, field TEXT, opened TEXT,
             active INTEGER DEFAULT 0, created_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS game_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER, game TEXT, bet REAL, win REAL,
+            multiplier REAL, extra TEXT, created_at TEXT
         );
         """)
         for k, v in DEFAULT_SETTINGS.items():
@@ -217,6 +222,17 @@ def add_balance(uid, delta):
             (delta, uid),
         )
 
+def log_game(uid, game, bet, win, multiplier=0.0, extra=None):
+    """Логирование игр — только INSERT, не конфликтует с Mini App."""
+    try:
+        with db() as c:
+            c.execute(
+                "INSERT INTO game_logs(user_id,game,bet,win,multiplier,extra,created_at) VALUES(?,?,?,?,?,?,?)",
+                (uid, game, bet, win, multiplier, json.dumps(extra) if extra else None, now_iso()),
+            )
+    except Exception as e:
+        log.warning("log_game error: %s", e)
+
 CASES = [
     {"id": "c005", "name": "Копейка",    "price": 0.05, "emoji": "🪙", "color": "#64748b",
      "drops": [(60, 0.0), (20, 0.03), (13, 0.05), (6, 0.10), (1, 0.25)]},
@@ -298,24 +314,20 @@ def upgrade_chance(amount, win, uid=None):
     raw *= 0.88
     return max(0.0, min(MAX_UPGRADE_CHANCE, raw))
 
-# === КОНЕЦ ЧАСТИ 1 ===
 # ============================================================
-# main.py — ЧАСТЬ 2 из 2
+# BOT
 # ============================================================
-
-# ---------- BOT ----------
 bot = Bot(token=BOT_TOKEN or "0:placeholder", default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 dp = Dispatcher()
 
-pending_buy = {}              # uid -> {"mode": "buy"/"withdraw"/"rate", ...}
-awaiting_receipt = {}         # uid -> номер заявки (ждём чек/реквизиты)
-awaiting_withdraw_reqs = {}   # uid -> номер заявки (ждём TON-кошелёк/@username)
-admin_state = {}              # uid -> состояние ввода в админке
-in_admin_panel = set()        # uid, которые в админке
+pending_buy = {}
+awaiting_receipt = {}
+awaiting_withdraw_reqs = {}
+admin_state = {}
+in_admin_panel = set()
+broadcast_state = {}
 
-# Состояние рассылки (только для главного админа/админов)
-broadcast_state = {}          # uid -> {"stage": "photo"/"text", "photo_id": ..., "text": ...}
-
+# ---------- КЛАВИАТУРЫ ----------
 def main_menu_ikb():
     rows = [
         [InlineKeyboardButton(text="👤 Профиль", callback_data="m_profile"),
@@ -340,6 +352,11 @@ def back_ikb():
         [InlineKeyboardButton(text="🏠 Главное меню", callback_data="m_menu")],
     ])
 
+def cancel_ikb():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="❌ Отмена", callback_data="m_menu")],
+    ])
+
 def confirm_ikb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✅ Подтвердить заявку", callback_data="buy_confirm")],
@@ -358,208 +375,13 @@ def back_to_menu_ikb():
         [InlineKeyboardButton(text="🏠 Главное меню", callback_data="m_menu")]
     ])
 
-# ---------- СТАРТ ----------
-@dp.message(CommandStart())
-async def cmd_start(m: Message):
-    ensure_user(m.from_user.id, m.from_user.username, m.from_user.first_name)
-    uid = m.from_user.id
-    in_admin_panel.discard(uid)
-    admin_state.pop(uid, None)
-    pending_buy.pop(uid, None)
-    awaiting_withdraw_reqs.pop(uid, None)
-    await m.answer(get_setting("text_welcome", DEFAULT_SETTINGS["text_welcome"]), reply_markup=ReplyKeyboardRemove())
-    await m.answer("🏠 <b>Главное меню</b>", reply_markup=main_menu_ikb())
-
-@dp.callback_query(F.data == "m_menu")
-async def c_menu(c: CallbackQuery):
-    pending_buy.pop(c.from_user.id, None)
-    awaiting_withdraw_reqs.pop(c.from_user.id, None)
-    await c.message.edit_text("🏠 <b>Главное меню</b>", reply_markup=main_menu_ikb())
-    await c.answer()
-
-@dp.callback_query(F.data == "m_back")
-async def c_back(c: CallbackQuery):
-    uid = c.from_user.id
-    pending_buy.pop(uid, None)
-    awaiting_withdraw_reqs.pop(uid, None)
-    await c.message.edit_text("🏠 <b>Главное меню</b>", reply_markup=main_menu_ikb())
-    await c.answer()
-
-@dp.callback_query(F.data == "m_about")
-async def c_about(c: CallbackQuery):
-    await c.message.edit_text(get_setting("text_about", DEFAULT_SETTINGS["text_about"]), reply_markup=back_ikb())
-    await c.answer()
-
-# ---------- ПРОФИЛЬ ----------
-@dp.callback_query(F.data == "m_profile")
-async def c_profile(c: CallbackQuery):
-    uid = c.from_user.id
-    u = get_user(uid)
-    with db() as conn:
-        cnt = conn.execute("SELECT COUNT(*) c FROM requests WHERE user_id=?", (uid,)).fetchone()["c"]
-    bal = float(u["balance"] or 0) if u else 0.0
-    text = (f"👤 <b>Профиль</b>\n\n"
-            f"Имя: <b>{c.from_user.full_name}</b>\n"
-            f"Username: @{c.from_user.username or '—'}\n"
-            f"ID: <code>{uid}</code>\n"
-            f"Дата регистрации: {u['registered_at'] if u else '—'}\n"
-            f"Заявок: <b>{cnt}</b>\n"
-            f"💎 Баланс GRAM: <b>{bal:.2f}</b>")
-    await c.message.edit_text(text, reply_markup=back_ikb())
-    await c.answer()
-
-# ---------- КУРС ----------
-@dp.callback_query(F.data == "m_rate")
-async def c_rate(c: CallbackQuery):
-    uid = c.from_user.id
-    rate = get_rate()
-    pending_buy[uid] = {"mode": "rate"}
-    text = (f"💱 <b>Текущий курс</b>\n\n"
-            f"1 GRAM = <b>{rate:.2f} RUB</b>\n\n"
-            f"Минимум: {MIN_GRAM} GRAM\nМаксимум: {MAX_GRAM} GRAM\nШаг: 0.01 GRAM\n\n"
-            "Введите количество GRAM для расчёта:")
-    await c.message.edit_text(text, reply_markup=back_ikb())
-    await c.answer()
-
-# ---------- ПОКУПКА ----------
-@dp.callback_query(F.data == "m_buy")
-async def c_buy(c: CallbackQuery):
-    uid = c.from_user.id
-    act = active_request_of(uid)
-    if act:
-        await c.message.edit_text(
-            f"⚠️ У вас уже есть активная заявка <code>{act['number']}</code>.\n"
-            "Дождитесь её завершения или отмены (30 мин).",
-            reply_markup=back_ikb())
-        await c.answer()
-        return
-    pending_buy[uid] = {"mode": "buy"}
-    text = (f"💎 <b>Покупка GRAM</b>\n\n"
-            f"Введите количество GRAM (от {MIN_GRAM} до {MAX_GRAM}, шаг 0.01).\n\n"
-            "Примеры: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>.")
-    await c.message.edit_text(text, reply_markup=back_ikb())
-    await c.answer()
-
-# ---------- ВЫВОД ----------
-@dp.callback_query(F.data == "m_withdraw")
-async def c_withdraw(c: CallbackQuery):
-    uid = c.from_user.id
-    act = active_request_of(uid)
-    if act:
-        await c.message.edit_text(
-            f"⚠️ У вас уже есть активная заявка <code>{act['number']}</code>.",
-            reply_markup=back_ikb())
-        await c.answer()
-        return
-    bal = balance_of(uid)
-    if bal < MIN_GRAM:
-        await c.message.edit_text(
-            f"⚠️ <b>Недостаточно GRAM для вывода</b>\n\n"
-            f"Минимальная сумма вывода: <b>{MIN_GRAM} GRAM</b>\n"
-            f"Ваш баланс: <b>{bal:.2f} GRAM</b>\n\n"
-            "Пополните баланс в разделе «💎 Купить GRAM» или выиграйте в играх Mini App.",
-            reply_markup=back_ikb())
-        await c.answer()
-        return
-    pending_buy[uid] = {"mode": "withdraw"}
-    await c.message.edit_text(
-        f"📤 <b>Заявка на вывод</b>\n\n"
-        f"Введите количество GRAM для вывода (от {MIN_GRAM} до {MAX_GRAM}, шаг 0.01).\n\n"
-        f"Ваш баланс: <b>{bal:.2f} GRAM</b>.\n\n"
-        "После подтверждения вы укажете <b>TON-кошелёк или @username в Telegram</b>, "
-        "куда отправить GRAM.",
-        reply_markup=back_ikb())
-    await c.answer()
-
-# ---------- ОТЗЫВЫ / КАНАЛ / ПОДДЕРЖКА ----------
-@dp.callback_query(F.data == "m_reviews")
-async def c_reviews(c: CallbackQuery):
-    with db() as conn:
-        rows = conn.execute("SELECT text FROM reviews ORDER BY id DESC LIMIT 20").fetchall()
-    text = "⭐ <b>Отзывы</b>\n\nПока отзывов нет." if not rows else "⭐ <b>Отзывы</b>\n\n" + "\n\n".join(f"• {r['text']}" for r in rows)
-    await c.message.edit_text(text, reply_markup=back_ikb())
-    await c.answer()
-
-@dp.callback_query(F.data == "m_channel")
-async def c_channel(c: CallbackQuery):
-    ch = get_setting("channel", "")
-    text = f"📢 {ch}" if ch else "Канал ещё не указан."
-    await c.message.edit_text(text, reply_markup=back_ikb())
-    await c.answer()
-
-@dp.callback_query(F.data == "m_support")
-async def c_support(c: CallbackQuery):
-    sup = get_setting("support", "")
-    text = f"🆘 {sup}" if sup else "Поддержка ещё не указана."
-    await c.message.edit_text(text, reply_markup=back_ikb())
-    await c.answer()
-
-# ---------- ПОДТВЕРЖДЕНИЕ ЗАЯВКИ ----------
-@dp.callback_query(F.data == "buy_confirm")
-async def c_buy_confirm(c: CallbackQuery):
-    uid = c.from_user.id
-    data = pending_buy.pop(uid, None)
-    if not data or "gram" not in data:
-        await c.answer("Заявка устарела.", show_alert=True)
-        return
-    if data.get("mode") == "rate":
-        await c.message.edit_text("🏠 <b>Главное меню</b>", reply_markup=main_menu_ikb())
-        await c.answer()
-        return
-
-    act = active_request_of(uid)
-    if act:
-        await c.answer("У вас уже есть активная заявка", show_alert=True)
-        return
-
-    mode = data.get("mode", "buy")
-    if mode == "withdraw":
-        bal = balance_of(uid)
-        if data["gram"] > bal:
-            await c.answer(f"Недостаточно GRAM. Ваш баланс: {bal:.2f} GRAM", show_alert=True)
-            return
-
-    num = create_request(uid, c.from_user.username or "", mode, data["gram"], data["amount"])
-
-    if mode == "withdraw":
-        text = (f"✅ <b>Заявка на вывод создана</b>\n\n"
-                f"Номер: <code>{num}</code>\n"
-                f"Количество GRAM: <b>{data['gram']}</b>\n\n"
-                "💳 <b>Отправьте TON-кошелёк или @username в Telegram</b>, "
-                "куда нужно отправить GRAM.\n\n"
-                "⏱ Заявка будет автоматически отменена через 30 минут, если данные не будут указаны.")
-        await c.message.edit_text(text, reply_markup=back_ikb())
-        awaiting_withdraw_reqs[uid] = num
-        await notify_new_request(num)
-        await c.answer()
-        return
-
-    reqs = get_setting("requisites_ru", "")
-    text = (f"✅ <b>Заявка создана</b>\n\nНомер: <code>{num}</code>\n"
-            f"Количество GRAM: <b>{data['gram']}</b>\nК оплате: <b>{data['amount']:.2f} RUB</b>\n\n"
-            f"💳 <b>Реквизиты для оплаты</b>\n{reqs}\n\n"
-            f"⚠️ В комментарии к переводу обязательно укажите номер:\n<code>{num}</code>\n\n"
-            "⏱ Заявка будет автоматически отменена через 30 минут, если оплата не поступит.\n"
-            "После перевода нажмите «📎 Прикрепить чек».")
-    await c.message.edit_text(text, reply_markup=receipt_ikb(num))
-    await notify_new_request(num)
-    await c.answer()
-
-@dp.callback_query(F.data.startswith("receipt:"))
-async def c_receipt(c: CallbackQuery):
-    uid = c.from_user.id
-    num = c.data.split(":", 1)[1]
-    awaiting_receipt[uid] = num
-    await c.message.answer("📎 Отправьте фото или файл чека одним сообщением.")
-    await c.answer()
-
-# ---------- АДМИН-МЕНЮ ----------
 def admin_menu_ikb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📥 Активные заявки", callback_data="a_active")],
         [InlineKeyboardButton(text="🕓 История заявок", callback_data="a_history")],
         [InlineKeyboardButton(text="👤 Профиль", callback_data="a_profile"),
          InlineKeyboardButton(text="📊 Статистика", callback_data="a_stats")],
+        [InlineKeyboardButton(text="🔍 Найти пользователя", callback_data="a_find_user")],
         [InlineKeyboardButton(text="💎 Выдать GRAM", callback_data="a_give_gram")],
         [InlineKeyboardButton(text="💱 Курс RUB", callback_data="a_rate_rub")],
         [InlineKeyboardButton(text="💳 Реквизиты", callback_data="a_reqs"),
@@ -595,6 +417,7 @@ def req_view_ikb(num, active=True):
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")]
     ])
 
+# ---------- ДОСТУП ----------
 def get_access(uid):
     with db() as c:
         row = c.execute("SELECT * FROM admin_access WHERE user_id=?", (uid,)).fetchone()
@@ -631,6 +454,233 @@ def reset_access(uid):
 
 def check_admin_cb(c: CallbackQuery):
     return is_admin(c.from_user.id)
+
+# ---------- СТАРТ ----------
+@dp.message(CommandStart())
+async def cmd_start(m: Message):
+    ensure_user(m.from_user.id, m.from_user.username, m.from_user.first_name)
+    uid = m.from_user.id
+    in_admin_panel.discard(uid)
+    admin_state.pop(uid, None)
+    pending_buy.pop(uid, None)
+    awaiting_withdraw_reqs.pop(uid, None)
+    await m.answer(get_setting("text_welcome", DEFAULT_SETTINGS["text_welcome"]), reply_markup=ReplyKeyboardRemove())
+    await m.answer("🏠 <b>Главное меню</b>\n\nВыберите нужный раздел 👇", reply_markup=main_menu_ikb())
+
+@dp.callback_query(F.data == "m_menu")
+async def c_menu(c: CallbackQuery):
+    pending_buy.pop(c.from_user.id, None)
+    awaiting_withdraw_reqs.pop(c.from_user.id, None)
+    admin_state.pop(c.from_user.id, None)
+    await c.message.edit_text("🏠 <b>Главное меню</b>\n\nВыберите нужный раздел 👇", reply_markup=main_menu_ikb())
+    await c.answer()
+
+@dp.callback_query(F.data == "m_back")
+async def c_back(c: CallbackQuery):
+    uid = c.from_user.id
+    pending_buy.pop(uid, None)
+    awaiting_withdraw_reqs.pop(uid, None)
+    await c.message.edit_text("🏠 <b>Главное меню</b>\n\nВыберите нужный раздел 👇", reply_markup=main_menu_ikb())
+    await c.answer()
+
+@dp.callback_query(F.data == "m_about")
+async def c_about(c: CallbackQuery):
+    await c.message.edit_text(get_setting("text_about", DEFAULT_SETTINGS["text_about"]), reply_markup=back_ikb())
+    await c.answer()
+
+# ---------- ПРОФИЛЬ ----------
+@dp.callback_query(F.data == "m_profile")
+async def c_profile(c: CallbackQuery):
+    uid = c.from_user.id
+    u = get_user(uid)
+    with db() as conn:
+        cnt = conn.execute("SELECT COUNT(*) c FROM requests WHERE user_id=?", (uid,)).fetchone()["c"]
+        buy_sum = conn.execute("SELECT COALESCE(SUM(gram),0) s FROM requests WHERE user_id=? AND type='buy' AND status='confirmed'", (uid,)).fetchone()["s"]
+        wd_sum = conn.execute("SELECT COALESCE(SUM(gram),0) s FROM requests WHERE user_id=? AND type='withdraw' AND status='confirmed'", (uid,)).fetchone()["s"]
+        games = conn.execute("SELECT COUNT(*) c, COALESCE(SUM(bet),0) b, COALESCE(SUM(win),0) w FROM game_logs WHERE user_id=?", (uid,)).fetchone()
+    bal = float(u["balance"] or 0) if u else 0.0
+    text = (f"👤 <b>Профиль</b>\n\n"
+            f"Имя: <b>{c.from_user.full_name}</b>\n"
+            f"Username: @{c.from_user.username or '—'}\n"
+            f"ID: <code>{uid}</code>\n"
+            f"Дата регистрации: {u['registered_at'] if u else '—'}\n\n"
+            f"💎 <b>Баланс GRAM: {bal:.2f}</b>\n\n"
+            f"📥 Пополнено: <b>{buy_sum:.2f} GRAM</b>\n"
+            f"📤 Выведено: <b>{wd_sum:.2f} GRAM</b>\n"
+            f"🎮 Игр сыграно: <b>{games['c']}</b>\n"
+            f"💵 Оборот в играх: <b>{games['b']:.2f} GRAM</b>\n"
+            f"🏆 Выиграно в играх: <b>{games['w']:.2f} GRAM</b>")
+    await c.message.edit_text(text, reply_markup=back_ikb())
+    await c.answer()
+
+# ---------- КУРС ----------
+@dp.callback_query(F.data == "m_rate")
+async def c_rate(c: CallbackQuery):
+    uid = c.from_user.id
+    rate = get_rate()
+    pending_buy[uid] = {"mode": "rate"}
+    text = (f"💱 <b>Калькулятор курса</b>\n\n"
+            f"1 GRAM = <b>{rate:.2f} RUB</b>\n\n"
+            f"📏 Лимиты: от {MIN_GRAM} до {MAX_GRAM} GRAM\n"
+            f"📐 Шаг: 0.01 GRAM\n\n"
+            f"✏️ <b>Введите количество GRAM</b> для расчёта стоимости.\n"
+            f"Примеры: <code>0.5</code>, <code>1.2</code>, <code>10.5</code>")
+    await c.message.edit_text(text, reply_markup=back_ikb())
+    await c.answer()
+
+# ---------- ПОКУПКА ----------
+@dp.callback_query(F.data == "m_buy")
+async def c_buy(c: CallbackQuery):
+    uid = c.from_user.id
+    act = active_request_of(uid)
+    if act:
+        await c.message.edit_text(
+            f"⚠️ <b>У вас уже есть активная заявка</b>\n\n"
+            f"Номер: <code>{act['number']}</code>\n"
+            f"Тип: {'Пополнение' if act['type']=='buy' else 'Вывод'}\n"
+            f"Сумма: <b>{act['gram']} GRAM</b>\n"
+            f"Статус: <b>{act['status']}</b>\n\n"
+            f"Дождитесь её завершения (автоотмена через {EXPIRY_MINUTES} мин).",
+            reply_markup=back_ikb())
+        await c.answer()
+        return
+    pending_buy[uid] = {"mode": "buy"}
+    text = (f"💎 <b>Покупка GRAM</b>\n\n"
+            f"✏️ <b>Введите количество GRAM</b>\n\n"
+            f"📏 Лимиты: от {MIN_GRAM} до {MAX_GRAM} GRAM\n"
+            f"📐 Шаг: 0.01 GRAM\n\n"
+            f"Примеры: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>\n\n"
+            f"💱 Курс: 1 GRAM = <b>{get_rate():.2f} RUB</b>")
+    await c.message.edit_text(text, reply_markup=back_ikb())
+    await c.answer()
+
+# ---------- ВЫВОД ----------
+@dp.callback_query(F.data == "m_withdraw")
+async def c_withdraw(c: CallbackQuery):
+    uid = c.from_user.id
+    act = active_request_of(uid)
+    if act:
+        await c.message.edit_text(
+            f"⚠️ <b>У вас уже есть активная заявка</b>\n\nНомер: <code>{act['number']}</code>",
+            reply_markup=back_ikb())
+        await c.answer()
+        return
+    bal = balance_of(uid)
+    if bal < MIN_GRAM:
+        await c.message.edit_text(
+            f"⚠️ <b>Недостаточно GRAM для вывода</b>\n\n"
+            f"Минимальная сумма вывода: <b>{MIN_GRAM} GRAM</b>\n"
+            f"Ваш баланс: <b>{bal:.2f} GRAM</b>\n\n"
+            "💡 Пополните баланс в разделе «💎 Купить GRAM»\n"
+            "или выиграйте в играх Mini App.",
+            reply_markup=back_ikb())
+        await c.answer()
+        return
+    pending_buy[uid] = {"mode": "withdraw"}
+    await c.message.edit_text(
+        f"📤 <b>Заявка на вывод</b>\n\n"
+        f"✏️ <b>Введите количество GRAM для вывода</b>\n\n"
+        f"📏 Лимиты: от {MIN_GRAM} до {MAX_GRAM} GRAM\n"
+        f"📐 Шаг: 0.01 GRAM\n"
+        f"💰 Ваш баланс: <b>{bal:.2f} GRAM</b>\n\n"
+        "📌 После подтверждения вы укажете <b>TON-кошелёк или @username в Telegram</b>, "
+        "куда отправить GRAM.\n\n"
+        "Примеры: <code>0.5</code>, <code>1.2</code>, <code>10.5</code>",
+        reply_markup=back_ikb())
+    await c.answer()
+
+# ---------- ОТЗЫВЫ / КАНАЛ / ПОДДЕРЖКА ----------
+@dp.callback_query(F.data == "m_reviews")
+async def c_reviews(c: CallbackQuery):
+    with db() as conn:
+        rows = conn.execute("SELECT text FROM reviews ORDER BY id DESC LIMIT 20").fetchall()
+    text = "⭐ <b>Отзывы</b>\n\nПока отзывов нет." if not rows else "⭐ <b>Отзывы</b>\n\n" + "\n\n".join(f"• {r['text']}" for r in rows)
+    await c.message.edit_text(text, reply_markup=back_ikb())
+    await c.answer()
+
+@dp.callback_query(F.data == "m_channel")
+async def c_channel(c: CallbackQuery):
+    ch = get_setting("channel", "")
+    text = f"📢 <b>Наш канал</b>\n\n{ch}" if ch else "📢 Канал ещё не указан."
+    await c.message.edit_text(text, reply_markup=back_ikb())
+    await c.answer()
+
+@dp.callback_query(F.data == "m_support")
+async def c_support(c: CallbackQuery):
+    sup = get_setting("support", "")
+    text = f"🆘 <b>Поддержка</b>\n\n{sup}" if sup else "🆘 Поддержка ещё не указана."
+    await c.message.edit_text(text, reply_markup=back_ikb())
+    await c.answer()
+
+# ---------- ПОДТВЕРЖДЕНИЕ ЗАЯВКИ ----------
+@dp.callback_query(F.data == "buy_confirm")
+async def c_buy_confirm(c: CallbackQuery):
+    uid = c.from_user.id
+    data = pending_buy.pop(uid, None)
+    if not data or "gram" not in data:
+        await c.answer("Заявка устарела. Нажмите кнопку заново.", show_alert=True)
+        return
+    if data.get("mode") == "rate":
+        await c.message.edit_text("🏠 <b>Главное меню</b>", reply_markup=main_menu_ikb())
+        await c.answer()
+        return
+
+    act = active_request_of(uid)
+    if act:
+        await c.answer(f"У вас уже есть активная заявка {act['number']}", show_alert=True)
+        return
+
+    mode = data.get("mode", "buy")
+    if mode == "withdraw":
+        bal = balance_of(uid)
+        if data["gram"] > bal:
+            await c.answer(f"Недостаточно GRAM. Ваш баланс: {bal:.2f} GRAM", show_alert=True)
+            return
+
+    num = create_request(uid, c.from_user.username or "", mode, data["gram"], data["amount"])
+
+    if mode == "withdraw":
+        text = (f"✅ <b>Заявка на вывод создана</b>\n\n"
+                f"🔖 Номер: <code>{num}</code>\n"
+                f"💎 Количество: <b>{data['gram']} GRAM</b>\n\n"
+                f"💳 <b>Отправьте TON-кошелёк или @username в Telegram</b>,\n"
+                f"куда нужно отправить GRAM.\n\n"
+                f"⏱ Заявка будет автоматически отменена через {EXPIRY_MINUTES} минут,\n"
+                f"если данные не будут указаны.")
+        await c.message.edit_text(text, reply_markup=back_ikb())
+        awaiting_withdraw_reqs[uid] = num
+        await notify_new_request(num)
+        await c.answer()
+        return
+
+    reqs = get_setting("requisites_ru", "")
+    text = (f"✅ <b>Заявка создана</b>\n\n"
+            f"🔖 Номер: <code>{num}</code>\n"
+            f"💎 Количество: <b>{data['gram']} GRAM</b>\n"
+            f"💰 К оплате: <b>{data['amount']:.2f} RUB</b>\n\n"
+            f"💳 <b>Реквизиты для оплаты</b>\n{reqs}\n\n"
+            f"⚠️ <b>В комментарии к переводу обязательно укажите номер:</b>\n<code>{num}</code>\n\n"
+            f"⏱ Заявка будет автоматически отменена через {EXPIRY_MINUTES} минут,\n"
+            f"если оплата не поступит.\n\n"
+            f"📎 После перевода нажмите «📎 Прикрепить чек».")
+    await c.message.edit_text(text, reply_markup=receipt_ikb(num))
+    await notify_new_request(num)
+    await c.answer()
+
+@dp.callback_query(F.data.startswith("receipt:"))
+async def c_receipt(c: CallbackQuery):
+    uid = c.from_user.id
+    num = c.data.split(":", 1)[1]
+    r = get_request(num)
+    if not r or r["status"] not in ("new", "checking"):
+        await c.answer("Заявка уже неактуальна.", show_alert=True)
+        return
+    awaiting_receipt[uid] = num
+    await c.message.answer(
+        "📎 <b>Отправка чека</b>\n\n"
+        "Отправьте <b>фотографию или файл чека</b> одним сообщением.\n"
+        "Можно добавить комментарий к фото.")
+    await c.answer()
 
 # ---------- УВЕДОМЛЕНИЯ ----------
 async def notify_new_request(num):
@@ -682,7 +732,7 @@ async def cmd_admin(m: Message):
         left = locked_until - now_dt()
         hours, rem = divmod(int(left.total_seconds()), 3600)
         minutes = rem // 60
-        await m.answer(f"⛔ Доступ заблокирован на 24 часа.\nОсталось: {hours} ч {minutes} мин.")
+        await m.answer(f"⛔ Доступ заблокирован на {LOCK_HOURS} часов.\nОсталось: {hours} ч {minutes} мин.")
         return
     admin_state[uid] = "await_password"
     await m.answer("🔐 <b>Вход в админ-панель</b>\n\nВведите пароль:", reply_markup=ReplyKeyboardRemove())
@@ -714,17 +764,19 @@ async def a_active(c: CallbackQuery):
     with db() as conn:
         rows = conn.execute("SELECT * FROM requests WHERE status IN ('new','checking') ORDER BY id DESC LIMIT 20").fetchall()
     if not rows:
-        await c.message.edit_text("Активных заявок нет.", reply_markup=admin_back_ikb())
+        await c.message.edit_text("📥 Активных заявок нет.", reply_markup=admin_back_ikb())
         await c.answer()
         return
     lines = ["📥 <b>Активные заявки</b>\n"]
     for r in rows:
         tlabel = "Пополнение" if r["type"] == "buy" else "Вывод"
-        lines.append(f"<code>{r['number']}</code> — {tlabel} — @{r['username'] or '—'} — {r['gram']} GRAM — <b>{r['status']}</b>")
-    await c.message.edit_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=f"Открыть {rows[0]['number']}", callback_data=f"req_info:{rows[0]['number']}")],
-        [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")],
-    ]))
+        icon = "🟢" if r["status"] == "checking" else "🟡"
+        lines.append(f"{icon} <code>{r['number']}</code> — {tlabel} — @{r['username'] or '—'} — {r['gram']} GRAM")
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"📋 Открыть {rows[i]['number']}", callback_data=f"req_info:{rows[i]['number']}")]
+        for i in range(min(len(rows), 5))
+    ] + [[InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")]])
+    await c.message.edit_text("\n".join(lines), reply_markup=kb)
     await c.answer()
 
 @dp.callback_query(F.data == "a_history")
@@ -735,13 +787,14 @@ async def a_history(c: CallbackQuery):
     with db() as conn:
         rows = conn.execute("SELECT * FROM requests WHERE status IN ('confirmed','rejected','expired') ORDER BY id DESC LIMIT 20").fetchall()
     if not rows:
-        await c.message.edit_text("История пуста.", reply_markup=admin_back_ikb())
+        await c.message.edit_text("🕓 История пуста.", reply_markup=admin_back_ikb())
         await c.answer()
         return
     lines = ["🕓 <b>История заявок</b>\n"]
     for r in rows:
         tlabel = "Пополнение" if r["type"] == "buy" else "Вывод"
-        lines.append(f"<code>{r['number']}</code> — {tlabel} — {r['gram']} GRAM — <b>{r['status']}</b>")
+        icon = {"confirmed": "✅", "rejected": "❌", "expired": "⏱"}.get(r["status"], "•")
+        lines.append(f"{icon} <code>{r['number']}</code> — {tlabel} — {r['gram']} GRAM")
     await c.message.edit_text("\n".join(lines), reply_markup=admin_back_ikb())
     await c.answer()
 
@@ -807,9 +860,9 @@ async def a_req_ok(c: CallbackQuery):
         pass
     await c.answer("Подтверждено")
     if r["type"] == "withdraw":
-        msg = f"✅ Вывод подтверждён. Заявка <code>{num}</code>. С вашего баланса списано <b>{r['gram']}</b> GRAM."
+        msg = f"✅ <b>Вывод подтверждён</b>\n\nЗаявка <code>{num}</code>\nСписано: <b>{r['gram']} GRAM</b>"
     else:
-        msg = f"✅ Оплата подтверждена. Заявка <code>{num}</code>. GRAM зачислены на баланс."
+        msg = f"✅ <b>Оплата подтверждена</b>\n\nЗаявка <code>{num}</code>\nЗачислено: <b>{r['gram']} GRAM</b>"
     try:
         await bot.send_message(r["user_id"], msg)
     except Exception:
@@ -832,9 +885,86 @@ async def a_req_no(c: CallbackQuery):
         pass
     await c.answer("Отклонено")
     try:
-        await bot.send_message(r["user_id"], f"❌ Заявка <code>{num}</code> отклонена.")
+        await bot.send_message(r["user_id"], f"❌ <b>Заявка отклонена</b>\n\nНомер: <code>{num}</code>")
     except Exception:
         pass
+
+# ---------- ПОИСК ПОЛЬЗОВАТЕЛЯ ----------
+@dp.callback_query(F.data == "a_find_user")
+async def a_find_user(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    admin_state[c.from_user.id] = "find_user"
+    await c.message.edit_text(
+        "🔍 <b>Поиск пользователя</b>\n\n"
+        "Отправьте <b>Telegram ID</b> или <b>@username</b>:",
+        reply_markup=admin_back_ikb())
+    await c.answer()
+
+async def show_user_card(c_or_m, target_uid):
+    u = get_user(target_uid)
+    if not u:
+        txt = f"❌ Пользователь <code>{target_uid}</code> не найден."
+        kb = admin_back_ikb()
+        if isinstance(c_or_m, CallbackQuery):
+            await c_or_m.message.edit_text(txt, reply_markup=kb)
+        else:
+            await c_or_m.answer(txt, reply_markup=kb)
+        return
+    with db() as conn:
+        buy_sum = conn.execute("SELECT COALESCE(SUM(gram),0) s FROM requests WHERE user_id=? AND type='buy' AND status='confirmed'", (target_uid,)).fetchone()["s"]
+        wd_sum = conn.execute("SELECT COALESCE(SUM(gram),0) s FROM requests WHERE user_id=? AND type='withdraw' AND status='confirmed'", (target_uid,)).fetchone()["s"]
+        req_total = conn.execute("SELECT COUNT(*) c FROM requests WHERE user_id=?", (target_uid,)).fetchone()["c"]
+        games = conn.execute(
+            "SELECT game, COUNT(*) c, COALESCE(SUM(bet),0) bet, COALESCE(SUM(win),0) win FROM game_logs WHERE user_id=? GROUP BY game",
+            (target_uid,)).fetchall()
+        last_games = conn.execute(
+            "SELECT game,bet,win,multiplier,created_at FROM game_logs WHERE user_id=? ORDER BY id DESC LIMIT 5",
+            (target_uid,)).fetchall()
+    bal = float(u["balance"] or 0)
+    text = (f"👤 <b>Карточка пользователя</b>\n\n"
+            f"🆔 <code>{target_uid}</code>\n"
+            f"👤 {u['first_name'] or '—'}\n"
+            f"📛 @{u['username'] or '—'}\n"
+            f"📅 Регистрация: {u['registered_at'] or '—'}\n\n"
+            f"💎 <b>Баланс: {bal:.2f} GRAM</b>\n"
+            f"📥 Пополнено: <b>{buy_sum:.2f} GRAM</b>\n"
+            f"📤 Выведено: <b>{wd_sum:.2f} GRAM</b>\n"
+            f"📦 Всего заявок: <b>{req_total}</b>\n\n")
+    if games:
+        text += "🎮 <b>Игры:</b>\n"
+        gmap = {"case": "🎁 Кейсы", "mines": "💣 Минёр", "upgrade": "📈 Апгрейдер"}
+        for g in games:
+            text += (f"  {gmap.get(g['game'], g['game'])}: {g['c']} игр, "
+                     f"ставки {g['bet']:.2f}, выигрыш {g['win']:.2f}\n")
+    else:
+        text += "🎮 Игр пока не было\n"
+    if last_games:
+        text += "\n🕓 <b>Последние игры:</b>\n"
+        for lg in last_games:
+            text += f"  • {lg['game']} — ставка {lg['bet']:.2f} → {lg['win']:.2f} ({lg['created_at'][:16]})\n"
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="💎 Выдать GRAM", callback_data=f"give_to:{target_uid}")],
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")],
+    ])
+    if isinstance(c_or_m, CallbackQuery):
+        await c_or_m.message.edit_text(text, reply_markup=kb)
+    else:
+        await c_or_m.answer(text, reply_markup=kb)
+
+@dp.callback_query(F.data.startswith("give_to:"))
+async def a_give_to(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    target_uid = c.data.split(":", 1)[1]
+    admin_state[c.from_user.id] = f"give_gram_amount:{target_uid}"
+    await c.message.edit_text(
+        f"💎 <b>Выдача GRAM</b>\n\nПользователь: <code>{target_uid}</code>\n\n"
+        "Введите количество GRAM (можно дробное, например 12.5):",
+        reply_markup=admin_back_ikb())
+    await c.answer()
 
 # ---------- ПРОЧЕЕ В АДМИНКЕ ----------
 @dp.callback_query(F.data == "a_profile")
@@ -848,7 +978,9 @@ async def a_profile(c: CallbackQuery):
     cnt = st["processed_count"] if st else 0
     tr_rub = st["turnover_rub"] if st else 0
     role = "👑 Главный администратор" if uid == MAIN_ADMIN_ID else "👤 Администратор"
-    text = (f"👤 <b>Профиль администратора</b>\n\n🆔 <code>{uid}</code>\n👑 Роль: {role}\n\n"
+    text = (f"👤 <b>Профиль администратора</b>\n\n"
+            f"🆔 <code>{uid}</code>\n"
+            f"👑 Роль: {role}\n\n"
             f"📦 Обработано заявок: <b>{cnt}</b>\n"
             f"💰 Оборот RUB: <b>{tr_rub:.2f} RUB</b>")
     await c.message.edit_text(text, reply_markup=admin_back_ikb())
@@ -868,10 +1000,26 @@ async def a_stats(c: CallbackQuery):
         ex = conn.execute("SELECT COUNT(*) c FROM requests WHERE status='expired'").fetchone()["c"]
         today = datetime.now().strftime("%Y-%m-%d")
         td = conn.execute("SELECT COUNT(*) c FROM requests WHERE substr(created_at,1,10)=?", (today,)).fetchone()["c"]
-    text = (f"📊 <b>Статистика</b>\n\n👥 Пользователей: <b>{tu}</b>\n"
-            f"📦 Всего заявок: <b>{tr}</b>\n📥 Активных: <b>{ac}</b>\n"
-            f"✅ Подтверждено: <b>{cf}</b>\n❌ Отклонено: <b>{rj}</b>\n"
-            f"⏱ Автоотменено: <b>{ex}</b>\n📅 За сегодня: <b>{td}</b>")
+        games = conn.execute("SELECT game, COUNT(*) c, COALESCE(SUM(bet),0) b, COALESCE(SUM(win),0) w FROM game_logs GROUP BY game").fetchall()
+        total_buy = conn.execute("SELECT COALESCE(SUM(gram),0) s FROM requests WHERE type='buy' AND status='confirmed'").fetchone()["s"]
+        total_wd = conn.execute("SELECT COALESCE(SUM(gram),0) s FROM requests WHERE type='withdraw' AND status='confirmed'").fetchone()["s"]
+        total_bal = conn.execute("SELECT COALESCE(SUM(balance),0) s FROM users").fetchone()["s"]
+    text = (f"📊 <b>Статистика</b>\n\n"
+            f"👥 Пользователей: <b>{tu}</b>\n"
+            f"💎 Суммарный баланс: <b>{total_bal:.2f} GRAM</b>\n\n"
+            f"📦 Всего заявок: <b>{tr}</b>\n"
+            f"📥 Активных: <b>{ac}</b>\n"
+            f"✅ Подтверждено: <b>{cf}</b>\n"
+            f"❌ Отклонено: <b>{rj}</b>\n"
+            f"⏱ Автоотменено: <b>{ex}</b>\n"
+            f"📅 За сегодня: <b>{td}</b>\n\n"
+            f"📥 Пополнено: <b>{total_buy:.2f} GRAM</b>\n"
+            f"📤 Выведено: <b>{total_wd:.2f} GRAM</b>\n\n")
+    if games:
+        text += "🎮 <b>Игры:</b>\n"
+        gmap = {"case": "🎁 Кейсы", "mines": "💣 Минёр", "upgrade": "📈 Апгрейдер"}
+        for g in games:
+            text += f"  {gmap.get(g['game'], g['game'])}: {g['c']} игр, ставки {g['b']:.2f}, выигрыш {g['w']:.2f}\n"
     await c.message.edit_text(text, reply_markup=admin_back_ikb())
     await c.answer()
 
@@ -1151,7 +1299,6 @@ async def bc_confirm_send(c: CallbackQuery):
 @dp.message(F.photo | F.document)
 async def c_photo_router(m: Message):
     uid = m.from_user.id
-    # 1) Рассылка: если админ в процессе отправки фото
     if is_admin(uid) and broadcast_state.get(uid, {}).get("stage") == "photo":
         file_id = m.photo[-1].file_id if m.photo else m.document.file_id
         broadcast_state[uid]["photo_id"] = file_id
@@ -1166,7 +1313,6 @@ async def c_photo_router(m: Message):
         )
         return
 
-    # 2) Чек по заявке
     num = awaiting_receipt.pop(uid, None)
     if num:
         r = get_request(num)
@@ -1178,7 +1324,7 @@ async def c_photo_router(m: Message):
         with db() as conn:
             conn.execute("UPDATE requests SET receipt_file_id=?, receipt_caption=?, status='checking', updated_at=? WHERE number=?",
                          (file_id, cap, now_iso(), num))
-        await m.answer("✅ Чек получен и передан администратору на проверку.", reply_markup=back_ikb())
+        await m.answer("✅ <b>Чек получен</b> и передан администратору на проверку.", reply_markup=back_ikb())
         await notify_receipt(num, file_id, cap)
         return
 
@@ -1228,7 +1374,7 @@ async def text_router(m: Message):
         )
         return
 
-    # 2) Ожидание реквизитов (TON-кошелёк или @username) для вывода
+    # 2) Ожидание реквизитов для вывода
     w_num = awaiting_withdraw_reqs.get(uid)
     if w_num:
         r = get_request(w_num)
@@ -1240,7 +1386,8 @@ async def text_router(m: Message):
                 )
             awaiting_withdraw_reqs.pop(uid, None)
             await m.answer(
-                "✅ Данные для вывода получены и переданы администратору.\n\nОжидайте подтверждения.",
+                "✅ <b>Данные для вывода получены</b>\n\n"
+                "Они переданы администратору. Ожидайте подтверждения.",
                 reply_markup=back_to_menu_ikb(),
             )
             for adm in admin_ids():
@@ -1264,18 +1411,18 @@ async def text_router(m: Message):
         locked_until = is_locked(uid)
         if locked_until:
             admin_state.pop(uid, None)
-            await m.answer("⛔ Доступ заблокирован на 24 часа.")
+            await m.answer(f"⛔ Доступ заблокирован на {LOCK_HOURS} часов.")
             return
         if text == ADMIN_PASSWORD:
             reset_access(uid)
             admin_state.pop(uid, None)
             in_admin_panel.add(uid)
-            await m.answer("✅ <b>Пароль верный</b>\n\n👋 <b>Добро пожаловать в админ-панель GRAMM</b>\n\nВыберите раздел 👇", reply_markup=admin_menu_ikb())
+            await m.answer("✅ <b>Пароль верный</b>\n\n👋 <b>Добро пожаловать в админ-панель GRAMM</b>", reply_markup=admin_menu_ikb())
         else:
             failed = register_fail(uid)
             if failed >= MAX_FAILED:
                 admin_state.pop(uid, None)
-                await m.answer("⛔ Неверный пароль 3 раза. Доступ заблокирован на 24 часа.")
+                await m.answer(f"⛔ Неверный пароль {MAX_FAILED} раза. Доступ заблокирован на {LOCK_HOURS} часов.")
             else:
                 left = MAX_FAILED - failed
                 await m.answer(f"❌ Неверный пароль. Осталось попыток: <b>{left}</b>.")
@@ -1318,6 +1465,26 @@ async def text_router(m: Message):
             ])
             await m.answer(f"💎 Подтвердите выдачу:\n\nПользователь ID: <code>{target_uid}</code>\nКоличество: <b>{amount} GRAM</b>", reply_markup=kb)
             return
+        if state == "find_user":
+            admin_state.pop(uid, None)
+            target_uid = None
+            if text.isdigit():
+                target_uid = int(text)
+            elif text.startswith("@"):
+                with db() as conn:
+                    row = conn.execute("SELECT user_id FROM users WHERE username=?", (text[1:],)).fetchone()
+                if row:
+                    target_uid = row["user_id"]
+            else:
+                with db() as conn:
+                    row = conn.execute("SELECT user_id FROM users WHERE username=?", (text,)).fetchone()
+                if row:
+                    target_uid = row["user_id"]
+            if target_uid:
+                await show_user_card(m, target_uid)
+            else:
+                await m.answer("❌ Пользователь не найден. Попробуйте ещё раз или нажмите «Назад».", reply_markup=admin_back_ikb())
+            return
         if state == "reqs_ru":
             set_setting("requisites_ru", text)
             admin_state.pop(uid, None)
@@ -1345,12 +1512,11 @@ async def text_router(m: Message):
             await m.answer("✅ Поддержка сохранена.", reply_markup=admin_menu_ikb())
             return
 
-    # 5) Клиентский ввод (только если пользователь нажал «Купить», «Вывод» или «Курс»)
+    # 5) Клиентский ввод
     mode = (pending_buy.get(uid) or {}).get("mode")
     if not mode:
-        # Не понял текст — просто показываем подсказку, НЕ создаём заявку
         await m.answer(
-            "Я не понял сообщение.\n\n"
+            "🤔 Я не понял сообщение.\n\n"
             "Пожалуйста, выберите действие в меню 👇",
             reply_markup=main_menu_ikb(),
         )
@@ -1359,11 +1525,13 @@ async def text_router(m: Message):
     val, err = parse_gram(text)
     if val is None:
         if err == "step":
-            msg = ("⚠️ Введите сумму, кратную 0.01.\n\nПримеры: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>.")
+            msg = ("⚠️ <b>Неверный шаг суммы</b>\n\n"
+                   "Введите сумму, кратную 0.01.\n"
+                   "Примеры: <code>0.5</code>, <code>0.6</code>, <code>1.2</code>, <code>2.8</code>, <code>10.5</code>.")
         elif err == "range":
-            msg = f"⚠️ Допустимый диапазон: от {MIN_GRAM} до {MAX_GRAM} GRAM."
+            msg = f"⚠️ <b>Сумма вне диапазона</b>\n\nДопустимо: от {MIN_GRAM} до {MAX_GRAM} GRAM."
         else:
-            msg = "⚠️ Введите число GRAM."
+            msg = "⚠️ <b>Введите число GRAM</b>\n\nПримеры: <code>0.5</code>, <code>1.2</code>, <code>10.5</code>."
         await m.answer(msg, reply_markup=back_ikb())
         return
 
@@ -1372,8 +1540,10 @@ async def text_router(m: Message):
     pending_buy[uid] = {"gram": val, "amount": amount, "mode": mode}
 
     if mode == "rate":
-        out = (f"💱 <b>Результат расчёта</b>\n\nКоличество: <b>{val} GRAM</b>\n"
-               f"Курс: 1 GRAM = {rate:.2f} RUB\nСтоимость: <b>{amount:.2f} RUB</b>")
+        out = (f"💱 <b>Результат расчёта</b>\n\n"
+               f"Количество: <b>{val} GRAM</b>\n"
+               f"Курс: 1 GRAM = {rate:.2f} RUB\n"
+               f"Стоимость: <b>{amount:.2f} RUB</b>")
         pending_buy.pop(uid, None)
         await m.answer(out, reply_markup=back_ikb())
         return
@@ -1382,19 +1552,26 @@ async def text_router(m: Message):
         bal = balance_of(uid)
         if val > bal:
             await m.answer(
-                f"⚠️ Недостаточно GRAM для вывода.\n\nВаш баланс: <b>{bal:.2f} GRAM</b>\nЗапрошено: <b>{val} GRAM</b>.",
+                f"⚠️ <b>Недостаточно GRAM для вывода</b>\n\n"
+                f"Ваш баланс: <b>{bal:.2f} GRAM</b>\n"
+                f"Запрошено: <b>{val} GRAM</b>.",
                 reply_markup=back_ikb())
             pending_buy.pop(uid, None)
             return
         txt = (f"📤 <b>Подтверждение вывода</b>\n\n"
                f"Количество GRAM: <b>{val}</b>\n"
-               f"Ваш баланс: <b>{bal:.2f} GRAM</b>\n\n"
-               "После подтверждения вы укажете TON-кошелёк или @username в Telegram.\n\nПодтвердить?")
+               f"Ваш баланс: <b>{bal:.2f} GRAM</b>\n"
+               f"После списания: <b>{bal - val:.2f} GRAM</b>\n\n"
+               "После подтверждения вы укажете TON-кошелёк или @username в Telegram.\n\n"
+               "Подтвердить?")
         await m.answer(txt, reply_markup=confirm_ikb())
         return
 
-    txt = (f"💎 <b>Расчёт стоимости</b>\n\nКоличество: <b>{val} GRAM</b>\n"
-           f"Курс: 1 GRAM = {rate:.2f} RUB\nК оплате: <b>{amount:.2f} RUB</b>\n\nПодтвердить заявку?")
+    txt = (f"💎 <b>Расчёт стоимости</b>\n\n"
+           f"Количество: <b>{val} GRAM</b>\n"
+           f"Курс: 1 GRAM = {rate:.2f} RUB\n"
+           f"К оплате: <b>{amount:.2f} RUB</b>\n\n"
+           "Подтвердить заявку?")
     await m.answer(txt, reply_markup=confirm_ikb())
 
 # ---------- АВТООТМЕНА ----------
@@ -1409,7 +1586,8 @@ async def expiry_worker():
                 ).fetchall()
             for r in rows:
                 set_status(r["number"], "expired")
-                msg = f"⏱ <b>Заявка {r['number']} автоматически отменена</b>\n\nВремя ожидания истекло ({EXPIRY_MINUTES} мин)."
+                msg = (f"⏱ <b>Заявка {r['number']} автоматически отменена</b>\n\n"
+                       f"Время ожидания истекло ({EXPIRY_MINUTES} мин).")
                 try:
                     await bot.send_message(r["user_id"], msg)
                 except Exception:
@@ -1475,6 +1653,7 @@ async def api_case_open(request: Request):
     add_balance(uid, -c["price"])
     _, win = case_open(cid, uid)
     add_balance(uid, win)
+    log_game(uid, "case", c["price"], win, multiplier=round(win / c["price"], 2) if c["price"] else 0, extra={"case": c["name"]})
     return {"win": win, "balance": balance_of(uid), "case": c["name"]}
 
 @app.post("/api/mines/start")
@@ -1516,6 +1695,7 @@ async def api_mines_step(request: Request):
     if cell in field:
         with db() as conn:
             conn.execute("UPDATE mines_sessions SET active=0 WHERE user_id=?", (uid,))
+        log_game(uid, "mines", row["bet"], 0, extra={"mines": row["mines"], "opened": len(opened), "result": "bomb"})
         return {"bomb": True, "balance": balance_of(uid)}
     opened.append(cell)
     mult = mines_multiplier(row["mines"], len(opened))
@@ -1541,6 +1721,7 @@ async def api_mines_cashout(request: Request):
     add_balance(uid, win)
     with db() as conn:
         conn.execute("UPDATE mines_sessions SET active=0 WHERE user_id=?", (uid,))
+    log_game(uid, "mines", row["bet"], win, multiplier=mult, extra={"mines": row["mines"], "opened": len(opened), "result": "cashout"})
     return {"ok": True, "win": win, "balance": balance_of(uid)}
 
 @app.post("/api/upgrade/spin")
@@ -1564,8 +1745,12 @@ async def api_upgrade_spin(request: Request):
     is_win = roll < chance
     if is_win:
         add_balance(uid, win - bet)
+        log_game(uid, "upgrade", bet, win, multiplier=round(win / bet, 2) if bet else 0,
+                 extra={"chance": round(chance * 100, 2), "result": "win"})
     else:
         add_balance(uid, -bet)
+        log_game(uid, "upgrade", bet, 0, multiplier=0,
+                 extra={"chance": round(chance * 100, 2), "result": "lose"})
     return {"win": is_win, "chance": round(chance * 100, 2), "balance": balance_of(uid)}
 
 # ---------- ЗАПУСК ----------
