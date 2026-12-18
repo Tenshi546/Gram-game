@@ -1,6 +1,6 @@
 # ============================================================
-# GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP + РАССЫЛКА
-# main.py — v3
+# GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP + РАССЫЛКА + ПРОМОКОДЫ
+# main.py — v4
 # ============================================================
 
 import asyncio
@@ -42,13 +42,13 @@ LOCK_HOURS = 24
 DB_PATH = "gramm.db"
 MIN_GRAM = 0.5
 MIN_BET = 0.05
-MAX_GRAM = 250.0          # лимит вывода (и игр)
-MAX_GRAM_BUY = 5000.0     # лимит пополнения
+MAX_GRAM = 250.0
+MAX_GRAM_BUY = 5000.0
 EXPIRY_MINUTES = 30
 HOUSE_EDGE = 0.05
 MAX_UPGRADE_CHANCE = 0.80
 ANTI_DRAIN_THRESHOLD = 0.60
-GRAM_STEP = 0.1           # шаг суммы
+GRAM_STEP = 0.1
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 log = logging.getLogger("gramm")
@@ -71,8 +71,10 @@ DEFAULT_SETTINGS = {
     "card_holder": "Имя Получателя",
     "channel": "",
     "support": "",
+    "promo_channel": "https://t.me/gram_game_go",
     "text_welcome": "✨ <b>Добро пожаловать в GRAMM</b> ✨\n\nПремиальный сервис GRAM + игровой центр.\nВыберите действие 👇",
     "text_about": "📖 <b>Как это работает</b>\n\n1. Купить GRAM в магазине.\n2. Играть в Mini App (кейсы, минёр, апгрейдер).\n3. Выигрыш зачисляется на баланс GRAM.\n\n⚠️ Это развлекательная игра. GRAM — виртуальный баланс.",
+    "text_promo": "🎟 <b>Промокоды</b>\n\nВведите промокод ниже, чтобы получить бонус GRAM.\n\n📢 Следите за новыми промокодами здесь:\n{promo_channel}",
 }
 
 def init_db():
@@ -129,13 +131,26 @@ def init_db():
             user_id INTEGER PRIMARY KEY, banned INTEGER DEFAULT 0,
             reason TEXT, banned_by INTEGER, banned_at TEXT
         );
+        CREATE TABLE IF NOT EXISTS promocodes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT UNIQUE NOT NULL,
+            bonus REAL NOT NULL,
+            max_uses INTEGER NOT NULL,
+            uses INTEGER DEFAULT 0,
+            created_by INTEGER,
+            created_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS promocode_uses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT NOT NULL,
+            user_id INTEGER NOT NULL,
+            used_at TEXT,
+            UNIQUE(code, user_id)
+        );
         """)
         for k, v in DEFAULT_SETTINGS.items():
             c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))
-        # миграция старых ключей реквизитов
-        old_reqs = c.execute("SELECT value FROM settings WHERE key='requisites_ru'").fetchone()
-        if old_reqs and old_reqs["value"]:
-            c.execute("DELETE FROM settings WHERE key='requisites_ru'")
+        c.execute("DELETE FROM settings WHERE key='requisites_ru'")
         for table, col, typ in [
             ("users", "balance", "REAL DEFAULT 0"),
             ("requests", "amount", "REAL DEFAULT 0"),
@@ -270,14 +285,13 @@ def log_admin_action(admin_id, action, target="", details=""):
     except Exception as e:
         log.warning("log_admin_action error: %s", e)
 
-# ---------- ЧЕРНОВИКИ ПОПОЛНЕНИЯ ----------
+# ---------- ЧЕРНОВИКИ ----------
 def get_draft(uid):
     with db() as c:
         return c.execute("SELECT * FROM order_drafts WHERE user_id=? AND status='draft' ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
 
 def create_draft(uid, gram, amount, rate):
     with db() as c:
-        # удаляем старые черновики
         c.execute("DELETE FROM order_drafts WHERE user_id=? AND status='draft'", (uid,))
         c.execute(
             "INSERT INTO order_drafts(user_id,gram,amount,rate,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
@@ -298,11 +312,54 @@ def list_drafts():
     with db() as c:
         return c.execute("SELECT * FROM order_drafts WHERE status='draft' ORDER BY id DESC LIMIT 30").fetchall()
 
-# ---------- РЕКВИЗИТЫ ----------
 def get_requisites_text():
     card = get_setting("card_number", "0000 0000 0000 0000")
     holder = get_setting("card_holder", "Имя Получателя")
     return f"💳 <b>Номер карты:</b>\n<code>{card}</code>\n\n👤 <b>Получатель:</b>\n<b>{holder}</b>"
+
+# ---------- ПРОМОКОДЫ ----------
+def create_promo(code, bonus, max_uses, created_by):
+    code = code.strip().upper()
+    with db() as c:
+        c.execute(
+            "INSERT INTO promocodes(code,bonus,max_uses,uses,created_by,created_at) VALUES(?,?,?,0,?,?)",
+            (code, bonus, max_uses, created_by, now_iso()),
+        )
+
+def get_promo(code):
+    with db() as c:
+        return c.execute("SELECT * FROM promocodes WHERE code=?", (code.strip().upper(),)).fetchone()
+
+def list_promos():
+    with db() as c:
+        return c.execute("SELECT * FROM promocodes ORDER BY id DESC").fetchall()
+
+def delete_promo(code):
+    with db() as c:
+        cur = c.execute("DELETE FROM promocodes WHERE code=?", (code.strip().upper(),))
+        c.execute("DELETE FROM promocode_uses WHERE code=?", (code.strip().upper(),))
+        return cur.rowcount
+
+def promo_used_by(code, uid):
+    with db() as c:
+        return bool(c.execute("SELECT 1 FROM promocode_uses WHERE code=? AND user_id=?", (code.strip().upper(), uid)).fetchone())
+
+def activate_promo(code, uid):
+    """Возвращает (status, bonus): ok/not_found/used_by_user/exhausted"""
+    code = code.strip().upper()
+    with db() as c:
+        p = c.execute("SELECT * FROM promocodes WHERE code=?", (code,)).fetchone()
+        if not p:
+            return "not_found", 0
+        if c.execute("SELECT 1 FROM promocode_uses WHERE code=? AND user_id=?", (code, uid)).fetchone():
+            return "used_by_user", 0
+        if p["uses"] >= p["max_uses"]:
+            return "exhausted", 0
+        c.execute("INSERT INTO promocode_uses(code,user_id,used_at) VALUES(?,?,?)", (code, uid, now_iso()))
+        c.execute("UPDATE promocodes SET uses=uses+1 WHERE code=?", (code,))
+        bonus = float(p["bonus"])
+    add_balance(uid, bonus)
+    return "ok", bonus
 
 CASES = [
     {"id": "c005", "name": "Копейка",    "price": 0.05, "emoji": "🪙", "color": "#64748b",
@@ -391,9 +448,10 @@ def upgrade_chance(amount, win, uid=None):
 bot = Bot(token=BOT_TOKEN or "0:placeholder", default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 dp = Dispatcher()
 
-pending_buy = {}              # uid -> {"mode","gram","amount"}
-awaiting_withdraw_reqs = {}   # uid -> номер заявки
-awaiting_receipt_draft = {}   # uid -> draft_id (ждём чек для черновика)
+pending_buy = {}
+awaiting_withdraw_reqs = {}
+awaiting_receipt_draft = {}
+awaiting_promo_input = set()   # uid, ожидающие ввод промокода
 admin_state = {}
 in_admin_panel = set()
 broadcast_state = {}
@@ -405,11 +463,12 @@ def main_menu_ikb():
          InlineKeyboardButton(text="💎 Купить GRAM", callback_data="m_buy")],
         [InlineKeyboardButton(text="📤 Заявка на вывод", callback_data="m_withdraw"),
          InlineKeyboardButton(text="💱 Курс GRAM", callback_data="m_rate")],
-        [InlineKeyboardButton(text="📋 Мои заявки", callback_data="m_my_requests"),
-         InlineKeyboardButton(text="⭐ Отзывы", callback_data="m_reviews")],
-        [InlineKeyboardButton(text="📢 Наш канал", callback_data="m_channel"),
-         InlineKeyboardButton(text="🆘 Поддержка", callback_data="m_support")],
-        [InlineKeyboardButton(text="📖 Как это работает", callback_data="m_about")],
+        [InlineKeyboardButton(text="🎟 Промокоды", callback_data="m_promo"),
+         InlineKeyboardButton(text="📋 Мои заявки", callback_data="m_my_requests")],
+        [InlineKeyboardButton(text="⭐ Отзывы", callback_data="m_reviews"),
+         InlineKeyboardButton(text="📢 Наш канал", callback_data="m_channel")],
+        [InlineKeyboardButton(text="🆘 Поддержка", callback_data="m_support"),
+         InlineKeyboardButton(text="📖 Как это работает", callback_data="m_about")],
     ]
     url = WEBAPP_URL or ""
     if url:
@@ -446,6 +505,13 @@ def draft_ikb(draft_id, has_receipt):
     rows.append([InlineKeyboardButton(text="🏠 Главное меню", callback_data="m_menu")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
+def promo_ikb():
+    ch = get_setting("promo_channel", "https://t.me/gram_game_go")
+    rows = [[InlineKeyboardButton(text="📢 Канал с промокодами", url=ch)]]
+    rows.append([InlineKeyboardButton(text="✏️ Ввести промокод", callback_data="promo_enter")])
+    rows.append([InlineKeyboardButton(text="🏠 Главное меню", callback_data="m_menu")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
 def admin_menu_ikb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📥 Активные заявки", callback_data="a_active")],
@@ -460,6 +526,7 @@ def admin_menu_ikb():
         [InlineKeyboardButton(text="💱 Курс RUB", callback_data="a_rate_rub")],
         [InlineKeyboardButton(text="💳 Карта и получатель", callback_data="a_reqs"),
          InlineKeyboardButton(text="📝 Тексты", callback_data="a_texts")],
+        [InlineKeyboardButton(text="🎟 Промокоды", callback_data="a_promo")],
         [InlineKeyboardButton(text="⭐ Отзывы", callback_data="a_reviews"),
          InlineKeyboardButton(text="👮 Администраторы", callback_data="a_admins")],
         [InlineKeyboardButton(text="📢 Канал", callback_data="a_channel"),
@@ -490,6 +557,15 @@ def req_view_ikb(num, active=True):
         ])
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")]
+    ])
+
+def admin_promo_ikb():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="➕ Создать промокод", callback_data="a_promo_create")],
+        [InlineKeyboardButton(text="📋 Список промокодов", callback_data="a_promo_list")],
+        [InlineKeyboardButton(text="🗑 Удалить промокод", callback_data="a_promo_delete")],
+        [InlineKeyboardButton(text="🔗 Ссылка на канал", callback_data="a_promo_channel")],
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")],
     ])
 
 # ---------- ДОСТУП ----------
@@ -540,15 +616,18 @@ async def cmd_start(m: Message):
     pending_buy.pop(uid, None)
     awaiting_withdraw_reqs.pop(uid, None)
     awaiting_receipt_draft.pop(uid, None)
+    awaiting_promo_input.discard(uid)
     await m.answer(get_setting("text_welcome", DEFAULT_SETTINGS["text_welcome"]), reply_markup=ReplyKeyboardRemove())
     await m.answer("🏠 <b>Главное меню</b>\n\nВыберите нужный раздел 👇", reply_markup=main_menu_ikb())
 
 @dp.callback_query(F.data == "m_menu")
 async def c_menu(c: CallbackQuery):
-    pending_buy.pop(c.from_user.id, None)
-    awaiting_withdraw_reqs.pop(c.from_user.id, None)
-    awaiting_receipt_draft.pop(c.from_user.id, None)
-    admin_state.pop(c.from_user.id, None)
+    uid = c.from_user.id
+    pending_buy.pop(uid, None)
+    awaiting_withdraw_reqs.pop(uid, None)
+    awaiting_receipt_draft.pop(uid, None)
+    awaiting_promo_input.discard(uid)
+    admin_state.pop(uid, None)
     await c.message.edit_text("🏠 <b>Главное меню</b>\n\nВыберите нужный раздел 👇", reply_markup=main_menu_ikb())
     await c.answer()
 
@@ -558,6 +637,7 @@ async def c_back(c: CallbackQuery):
     pending_buy.pop(uid, None)
     awaiting_withdraw_reqs.pop(uid, None)
     awaiting_receipt_draft.pop(uid, None)
+    awaiting_promo_input.discard(uid)
     await c.message.edit_text("🏠 <b>Главное меню</b>\n\nВыберите нужный раздел 👇", reply_markup=main_menu_ikb())
     await c.answer()
 
@@ -565,6 +645,59 @@ async def c_back(c: CallbackQuery):
 async def c_about(c: CallbackQuery):
     await c.message.edit_text(get_setting("text_about", DEFAULT_SETTINGS["text_about"]), reply_markup=back_ikb())
     await c.answer()
+
+# ---------- ПРОМОКОДЫ (КЛИЕНТ) ----------
+@dp.callback_query(F.data == "m_promo")
+async def c_promo(c: CallbackQuery):
+    uid = c.from_user.id
+    awaiting_promo_input.discard(uid)
+    ch = get_setting("promo_channel", "https://t.me/gram_game_go")
+    tpl = get_setting("text_promo", DEFAULT_SETTINGS["text_promo"])
+    text = tpl.replace("{promo_channel}", ch)
+    await c.message.edit_text(text, reply_markup=promo_ikb())
+    await c.answer()
+
+@dp.callback_query(F.data == "promo_enter")
+async def c_promo_enter(c: CallbackQuery):
+    uid = c.from_user.id
+    awaiting_promo_input.add(uid)
+    await c.message.edit_text(
+        "🎟 <b>Активация промокода</b>\n"
+        "━━━━━━━━━━━━━━━\n\n"
+        "✏️ <b>Введите промокод</b> одним сообщением.\n\n"
+        "💡 Регистр не важен — <code>gram2025</code> = <code>GRAM2025</code>.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="⬅️ Назад", callback_data="m_promo")],
+            [InlineKeyboardButton(text="🏠 Главное меню", callback_data="m_menu")],
+        ]))
+    await c.answer()
+
+async def handle_promo_input(m: Message, code: str):
+    uid = m.from_user.id
+    ensure_user(uid, m.from_user.username, m.from_user.first_name)
+    status, bonus = activate_promo(code, uid)
+    if status == "ok":
+        await m.answer(
+            f"✅ <b>Промокод активирован!</b>\n"
+            f"━━━━━━━━━━━━━━━\n\n"
+            f"🎁 Вам начислено: <b>+{bonus:.2f} GRAM</b>\n"
+            f"💎 Текущий баланс: <b>{balance_of(uid):.2f} GRAM</b>",
+            reply_markup=back_to_menu_ikb())
+    elif status == "exhausted":
+        await m.answer(
+            "😕 <b>Активации этого промокода закончились</b>\n\n"
+            "Попробуйте другой промокод или следите за новыми в канале.",
+            reply_markup=promo_ikb())
+    elif status == "used_by_user":
+        await m.answer(
+            "⚠️ <b>Вы уже активировали этот промокод</b>\n\n"
+            "Один промокод можно активировать только один раз.",
+            reply_markup=promo_ikb())
+    else:
+        await m.answer(
+            "❌ <b>Промокод не найден</b>\n\n"
+            "Проверьте написание или попробуйте другой.",
+            reply_markup=promo_ikb())
 
 # ---------- ПРОФИЛЬ ----------
 @dp.callback_query(F.data == "m_profile")
@@ -575,6 +708,7 @@ async def c_profile(c: CallbackQuery):
         buy_sum = conn.execute("SELECT COALESCE(SUM(gram),0) s FROM requests WHERE user_id=? AND type='buy' AND status='confirmed'", (uid,)).fetchone()["s"]
         wd_sum = conn.execute("SELECT COALESCE(SUM(gram),0) s FROM requests WHERE user_id=? AND type='withdraw' AND status='confirmed'", (uid,)).fetchone()["s"]
         games = conn.execute("SELECT COUNT(*) c, COALESCE(SUM(bet),0) b, COALESCE(SUM(win),0) w FROM game_logs WHERE user_id=?", (uid,)).fetchone()
+        promos = conn.execute("SELECT COUNT(*) c FROM promocode_uses WHERE user_id=?", (uid,)).fetchone()["c"]
     bal = float(u["balance"] or 0) if u else 0.0
     text = (f"👤 <b>Профиль</b>\n"
             f"━━━━━━━━━━━━━━━\n\n"
@@ -587,6 +721,7 @@ async def c_profile(c: CallbackQuery):
             f"━━━━━━━━━━━━━━━\n"
             f"📥 Пополнено: <b>{buy_sum:.2f} GRAM</b>\n"
             f"📤 Выведено: <b>{wd_sum:.2f} GRAM</b>\n"
+            f"🎟 Промокодов активировано: <b>{promos}</b>\n"
             f"🎮 Игр сыграно: <b>{games['c']}</b>\n"
             f"💵 Оборот в играх: <b>{games['b']:.2f} GRAM</b>\n"
             f"🏆 Выиграно: <b>{games['w']:.2f} GRAM</b>")
@@ -758,7 +893,7 @@ async def c_buy_confirm(c: CallbackQuery):
         await c.answer()
         return
 
-# ---------- ЧЕРНОВИК ПОПОЛНЕНИЯ: ПОКАЗ РЕКВИЗИТОВ ----------
+# ---------- ЧЕРНОВИК ПОПОЛНЕНИЯ ----------
 async def show_draft_screen(c_or_m, uid, draft):
     reqs_text = get_requisites_text()
     text = (f"🧾 <b>Черновик пополнения</b>\n"
@@ -769,9 +904,6 @@ async def show_draft_screen(c_or_m, uid, draft):
             f"━━━━━━━━━━━━━━━\n"
             f"{reqs_text}\n\n"
             f"━━━━━━━━━━━━━━━\n"
-            f"⚠️ <b>Важно:</b> в комментарии к переводу напишите\n"
-            f"<b>произвольный текст</b> (например «GRAMM») —\n"
-            f"номер заявки будет присвоен после подтверждения оплаты.\n\n"
             f"📌 <b>Порядок действий:</b>\n"
             f"1️⃣ Переведите точную сумму\n"
             f"2️⃣ Прикрепите чек (фото/файл)\n"
@@ -816,12 +948,10 @@ async def c_draft_paid(c: CallbackQuery):
     if is_banned(uid):
         await c.answer("🚫 Вы заблокированы", show_alert=True)
         return
-    # Проверяем активную заявку ещё раз
     act = active_request_of(uid)
     if act:
         await c.answer(f"У вас уже есть активная заявка {act['number']}", show_alert=True)
         return
-    # Создаём заявку
     num = create_request(uid, c.from_user.username or "", "buy", d["gram"], d["amount"],
                          receipt_file_id=d["receipt_file_id"], receipt_caption=d["receipt_caption"])
     with db() as conn:
@@ -914,7 +1044,105 @@ async def a_exit(c: CallbackQuery):
     await c.message.answer("🏠 <b>Главное меню</b>", reply_markup=main_menu_ikb())
     await c.answer()
 
-# ---------- ЗАЯВКИ ----------
+# ---------- ПРОМОКОДЫ (АДМИН) ----------
+@dp.callback_query(F.data == "a_promo")
+async def a_promo(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    with db() as conn:
+        active = conn.execute("SELECT COUNT(*) c, COALESCE(SUM(max_uses - uses),0) left_uses FROM promocodes WHERE uses < max_uses").fetchone()
+    text = (f"🎟 <b>Промокоды</b>\n"
+            f"━━━━━━━━━━━━━━━\n\n"
+            f"📋 Активных промокодов: <b>{active['c']}</b>\n"
+            f"🎁 Осталось активаций: <b>{int(active['left_uses'] or 0)}</b>\n\n"
+            f"🔗 Ссылка на канал: {get_setting('promo_channel', 'https://t.me/gram_game_go')}")
+    await c.message.edit_text(text, reply_markup=admin_promo_ikb())
+    await c.answer()
+
+@dp.callback_query(F.data == "a_promo_create")
+async def a_promo_create(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    admin_state[c.from_user.id] = "promo_code"
+    await c.message.edit_text(
+        "🎟 <b>Создание промокода</b>\n"
+        "━━━━━━━━━━━━━━━\n\n"
+        "Шаг 1 из 3: <b>введите код промокода</b>\n\n"
+        "💡 Примеры: <code>GRAM2025</code>, <code>BONUS10</code>\n"
+        "Только латиница/цифры, без пробелов.",
+        reply_markup=admin_back_ikb())
+    await c.answer()
+
+@dp.callback_query(F.data == "a_promo_list")
+async def a_promo_list(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    promos = list_promos()
+    if not promos:
+        await c.message.edit_text("🎟 Промокодов пока нет.", reply_markup=admin_promo_ikb())
+        await c.answer()
+        return
+    lines = ["🎟 <b>Список промокодов</b>\n"]
+    for p in promos:
+        left = p["max_uses"] - p["uses"]
+        if left > 0:
+            icon = "🟢"
+            status = f"осталось {left}/{p['max_uses']}"
+        elif left == 0:
+            icon = "🔴"
+            status = f"закончились ({p['uses']}/{p['max_uses']})"
+        else:
+            icon = "⚠️"
+            status = f"перебор ({p['uses']}/{p['max_uses']})"
+        lines.append(f"{icon} <code>{p['code']}</code> — +{p['bonus']:.2f} GRAM — {status}")
+    text = "\n".join(lines) + "\n\nУдалить: /del_promo КОД"
+    await c.message.edit_text(text, reply_markup=admin_promo_ikb())
+    await c.answer()
+
+@dp.callback_query(F.data == "a_promo_delete")
+async def a_promo_delete(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    admin_state[c.from_user.id] = "promo_delete"
+    await c.message.edit_text(
+        "🗑 <b>Удаление промокода</b>\n\nВведите код промокода, который нужно удалить:",
+        reply_markup=admin_back_ikb())
+    await c.answer()
+
+@dp.callback_query(F.data == "a_promo_channel")
+async def a_promo_channel(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    admin_state[c.from_user.id] = "promo_channel"
+    await c.message.edit_text(
+        f"🔗 <b>Ссылка на канал с промокодами</b>\n\n"
+        f"Сейчас: {get_setting('promo_channel', 'https://t.me/gram_game_go')}\n\n"
+        f"Отправьте новую ссылку (начинается с https://):",
+        reply_markup=admin_back_ikb())
+    await c.answer()
+
+@dp.message(Command("del_promo"))
+async def cmd_del_promo(m: Message):
+    if not is_admin(m.from_user.id):
+        return
+    parts = (m.text or "").split()
+    if len(parts) < 2:
+        await m.answer("Использование: /del_promo КОД")
+        return
+    code = parts[1].upper()
+    cnt = delete_promo(code)
+    if cnt:
+        log_admin_action(m.from_user.id, "del_promo", code, "")
+        await m.answer(f"✅ Промокод <code>{code}</code> удалён.", reply_markup=admin_menu_ikb())
+    else:
+        await m.answer("Промокод не найден.")
+
+# ---------- ЗАЯВКИ (АДМИН) ----------
 @dp.callback_query(F.data == "a_active")
 async def a_active(c: CallbackQuery):
     if not check_admin_cb(c):
@@ -957,7 +1185,6 @@ async def a_history(c: CallbackQuery):
     await c.message.edit_text("\n".join(lines), reply_markup=admin_back_ikb())
     await c.answer()
 
-# ---------- ЧЕРНОВИКИ В АДМИНКЕ ----------
 @dp.callback_query(F.data == "a_drafts")
 async def a_drafts(c: CallbackQuery):
     if not check_admin_cb(c):
@@ -1167,6 +1394,7 @@ async def show_user_card(c_or_m, target_uid):
             "SELECT game,bet,win,multiplier,created_at FROM game_logs WHERE user_id=? ORDER BY id DESC LIMIT 5",
             (target_uid,)).fetchall()
         ban = conn.execute("SELECT banned FROM user_bans WHERE user_id=?", (target_uid,)).fetchone()
+        promos = conn.execute("SELECT code, used_at FROM promocode_uses WHERE user_id=? ORDER BY id DESC LIMIT 5", (target_uid,)).fetchall()
     banned = bool(ban and ban["banned"])
     bal = float(u["balance"] or 0)
     text = (f"👤 <b>Карточка пользователя</b>\n"
@@ -1192,6 +1420,10 @@ async def show_user_card(c_or_m, target_uid):
         text += "\n🕓 <b>Последние игры:</b>\n"
         for lg in last_games:
             text += f"  • {lg['game']} — {lg['bet']:.2f} → {lg['win']:.2f} ({lg['created_at'][:16]})\n"
+    if promos:
+        text += "\n🎟 <b>Промокоды:</b>\n"
+        for p in promos:
+            text += f"  • <code>{p['code']}</code> — {p['used_at'][:16]}\n"
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="💎 Выдать GRAM", callback_data=f"give_to:{target_uid}"),
          InlineKeyboardButton(text="✏️ Изменить баланс", callback_data=f"edit_bal:{target_uid}")],
@@ -1330,6 +1562,8 @@ async def a_stats(c: CallbackQuery):
         total_buy = conn.execute("SELECT COALESCE(SUM(gram),0) s FROM requests WHERE type='buy' AND status='confirmed'").fetchone()["s"]
         total_wd = conn.execute("SELECT COALESCE(SUM(gram),0) s FROM requests WHERE type='withdraw' AND status='confirmed'").fetchone()["s"]
         total_bal = conn.execute("SELECT COALESCE(SUM(balance),0) s FROM users").fetchone()["s"]
+        promo_cnt = conn.execute("SELECT COUNT(*) c FROM promocodes").fetchone()["c"]
+        promo_used = conn.execute("SELECT COUNT(*) c FROM promocode_uses").fetchone()["c"]
     text = (f"📊 <b>Статистика</b>\n"
             f"━━━━━━━━━━━━━━━\n\n"
             f"👥 Пользователей: <b>{tu}</b>\n"
@@ -1341,7 +1575,8 @@ async def a_stats(c: CallbackQuery):
             f"⏱ Автоотменено: <b>{ex}</b>\n"
             f"📅 За сегодня: <b>{td}</b>\n\n"
             f"📥 Пополнено: <b>{total_buy:.2f} GRAM</b>\n"
-            f"📤 Выведено: <b>{total_wd:.2f} GRAM</b>\n\n")
+            f"📤 Выведено: <b>{total_wd:.2f} GRAM</b>\n\n"
+            f"🎟 Промокодов: <b>{promo_cnt}</b> | активаций: <b>{promo_used}</b>\n\n")
     if games:
         text += "🎮 <b>Игры:</b>\n"
         gmap = {"case": "🎁 Кейсы", "mines": "💣 Минёр", "upgrade": "📈 Апгрейдер"}
@@ -1453,6 +1688,7 @@ async def a_texts(c: CallbackQuery):
     await c.message.edit_text("📝 <b>Тексты бота</b>", reply_markup=InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Приветствие", callback_data="t_welcome")],
         [InlineKeyboardButton(text="Как это работает", callback_data="t_about")],
+        [InlineKeyboardButton(text="Промокоды", callback_data="t_promo")],
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")],
     ]))
     await c.answer()
@@ -1462,11 +1698,14 @@ async def a_text_edit(c: CallbackQuery):
     if not check_admin_cb(c):
         await c.answer("⛔ Доступ запрещён", show_alert=True)
         return
-    key_map = {"t_welcome": "text_welcome", "t_about": "text_about"}
+    key_map = {"t_welcome": "text_welcome", "t_about": "text_about", "t_promo": "text_promo"}
     setting_key = key_map.get(c.data, "text_welcome")
     admin_state[c.from_user.id] = setting_key
     cur = get_setting(setting_key, DEFAULT_SETTINGS.get(setting_key, ""))
-    await c.message.edit_text(f"Текущий текст:\n\n{cur}\n\nОтправьте новый текст:", reply_markup=admin_back_ikb())
+    note = ""
+    if setting_key == "text_promo":
+        note = "\n\n💡 Используйте <code>{promo_channel}</code> для подстановки ссылки."
+    await c.message.edit_text(f"Текущий текст:\n\n{cur}{note}\n\nОтправьте новый текст:", reply_markup=admin_back_ikb())
     await c.answer()
 
 @dp.callback_query(F.data == "a_reviews")
@@ -1679,7 +1918,6 @@ async def c_photo_router(m: Message):
         )
         return
 
-    # Чек для черновика
     draft_id = awaiting_receipt_draft.pop(uid, None)
     if draft_id:
         d = get_draft(uid)
@@ -1771,7 +2009,13 @@ async def text_router(m: Message):
             awaiting_withdraw_reqs.pop(uid, None)
         return
 
-    # 3) Пароль админа
+    # 3) Ввод промокода клиентом
+    if uid in awaiting_promo_input:
+        awaiting_promo_input.discard(uid)
+        await handle_promo_input(m, text)
+        return
+
+    # 4) Пароль админа
     state = admin_state.get(uid)
     if state == "await_password":
         locked_until = is_locked(uid)
@@ -1794,7 +2038,7 @@ async def text_router(m: Message):
                 await m.answer(f"❌ Неверный пароль. Осталось попыток: <b>{left}</b>.")
         return
 
-    # 4) Вводы в админке
+    # 5) Вводы в админке
     if is_admin(uid) and state:
         if state == "rate_rub":
             try:
@@ -1819,6 +2063,72 @@ async def text_router(m: Message):
             admin_state.pop(uid, None)
             log_admin_action(uid, "set_holder", "", text)
             await m.answer(f"✅ Получатель обновлён: <b>{text}</b>", reply_markup=admin_menu_ikb())
+            return
+        if state == "promo_channel":
+            if not (text.startswith("http://") or text.startswith("https://")):
+                await m.answer("Ссылка должна начинаться с https://")
+                return
+            set_setting("promo_channel", text)
+            admin_state.pop(uid, None)
+            log_admin_action(uid, "set_promo_channel", "", text)
+            await m.answer(f"✅ Ссылка на канал с промокодами обновлена:\n{text}", reply_markup=admin_menu_ikb())
+            return
+        if state == "promo_code":
+            code = text.strip().upper()
+            if not code or len(code) > 32:
+                await m.answer("Код должен быть от 1 до 32 символов. Попробуйте снова:")
+                return
+            if get_promo(code):
+                await m.answer(f"⚠️ Промокод <code>{code}</code> уже существует. Введите другой:")
+                return
+            admin_state[uid] = f"promo_bonus:{code}"
+            await m.answer(
+                f"✅ Код: <code>{code}</code>\n\n"
+                f"Шаг 2 из 3: <b>введите бонус в GRAM</b> (например 5 или 2.5):")
+            return
+        if state.startswith("promo_bonus:"):
+            code = state.split(":", 1)[1]
+            try:
+                bonus = float(text.replace(",", "."))
+                if bonus <= 0:
+                    raise ValueError
+            except ValueError:
+                await m.answer("Введите положительное число, например 5 или 2.5")
+                return
+            admin_state[uid] = f"promo_uses:{code}:{bonus}"
+            await m.answer(
+                f"✅ Бонус: <b>{bonus} GRAM</b>\n\n"
+                f"Шаг 3 из 3: <b>введите количество активаций</b> (целое число, например 100):")
+            return
+        if state.startswith("promo_uses:"):
+            _, code, bonus_s = state.split(":", 2)
+            try:
+                max_uses = int(text)
+                if max_uses <= 0:
+                    raise ValueError
+            except ValueError:
+                await m.answer("Введите целое положительное число, например 100")
+                return
+            create_promo(code, float(bonus_s), max_uses, uid)
+            admin_state.pop(uid, None)
+            log_admin_action(uid, "create_promo", code, f"bonus={bonus_s} max_uses={max_uses}")
+            await m.answer(
+                f"✅ <b>Промокод создан!</b>\n"
+                f"━━━━━━━━━━━━━━━\n\n"
+                f"🎟 Код: <code>{code}</code>\n"
+                f"🎁 Бонус: <b>{float(bonus_s):.2f} GRAM</b>\n"
+                f"🔢 Активаций: <b>{max_uses}</b>",
+                reply_markup=admin_promo_ikb())
+            return
+        if state == "promo_delete":
+            code = text.strip().upper()
+            cnt = delete_promo(code)
+            admin_state.pop(uid, None)
+            if cnt:
+                log_admin_action(uid, "del_promo", code, "")
+                await m.answer(f"✅ Промокод <code>{code}</code> удалён.", reply_markup=admin_promo_ikb())
+            else:
+                await m.answer("Промокод не найден.", reply_markup=admin_promo_ikb())
             return
         if state == "give_gram_uid":
             if not text.isdigit():
@@ -1878,7 +2188,7 @@ async def text_router(m: Message):
             else:
                 await m.answer("❌ Пользователь не найден. Попробуйте ещё раз или нажмите «Назад».", reply_markup=admin_back_ikb())
             return
-        if state in ("text_welcome", "text_about"):
+        if state in ("text_welcome", "text_about", "text_promo"):
             set_setting(state, text)
             admin_state.pop(uid, None)
             await m.answer("✅ Текст сохранён.", reply_markup=admin_menu_ikb())
@@ -1900,7 +2210,7 @@ async def text_router(m: Message):
             await m.answer("✅ Поддержка сохранена.", reply_markup=admin_menu_ikb())
             return
 
-    # 5) Клиентский ввод
+    # 6) Клиентский ввод
     mode = (pending_buy.get(uid) or {}).get("mode")
     if not mode:
         await m.answer(
@@ -1910,7 +2220,6 @@ async def text_router(m: Message):
         )
         return
 
-    # Проверяем активную заявку для buy/withdraw
     if mode in ("buy", "withdraw"):
         act = active_request_of(uid)
         if act:
@@ -1964,7 +2273,6 @@ async def text_router(m: Message):
         await m.answer(txt, reply_markup=confirm_ikb())
         return
 
-    # ПОПОЛНЕНИЕ: создаём черновик и показываем реквизиты
     pending_buy.pop(uid, None)
     d = create_draft(uid, val, amount, rate)
     await show_draft_screen(m, uid, d)
@@ -1987,7 +2295,6 @@ async def expiry_worker():
                     await bot.send_message(r["user_id"], msg)
                 except Exception:
                     pass
-            # Чистим старые черновики (старше EXPIRY_MINUTES)
             with db() as conn:
                 conn.execute("DELETE FROM order_drafts WHERE status='draft' AND created_at <= ?", (threshold,))
         except Exception as e:
