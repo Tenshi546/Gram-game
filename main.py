@@ -1,6 +1,6 @@
 # ============================================================
-# GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP + РАССЫЛКА + ПРОМОКОДЫ
-# main.py — v4
+# GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP + РАССЫЛКА
+# main.py — v5 (полная версия)
 # ============================================================
 
 import asyncio
@@ -72,9 +72,25 @@ DEFAULT_SETTINGS = {
     "channel": "",
     "support": "",
     "promo_channel": "https://t.me/gram_game_go",
-    "text_welcome": "✨ <b>Добро пожаловать в GRAMM</b> ✨\n\nПремиальный сервис GRAM + игровой центр.\nВыберите действие 👇",
-    "text_about": "📖 <b>Как это работает</b>\n\n1. Купить GRAM в магазине.\n2. Играть в Mini App (кейсы, минёр, апгрейдер).\n3. Выигрыш зачисляется на баланс GRAM.\n\n⚠️ Это развлекательная игра. GRAM — виртуальный баланс.",
-    "text_promo": "🎟 <b>Промокоды</b>\n\nВведите промокод ниже, чтобы получить бонус GRAM.\n\n📢 Следите за новыми промокодами здесь:\n{promo_channel}",
+    "sub_channel_url": "https://t.me/gram_game_go",
+    "sub_reviews_url": "https://t.me/gram_game_go",
+    "text_welcome": "✨ <b>Добро пожаловать в GRAMM</b> ✨\n\n━━━━━━━━━━━━━━━\n\n💎 <b>Премиальный сервис GRAM + игровой центр</b>\n\n🎮 В нашем Mini App тебя ждут:\n• 🎁 Кейсы с ценными призами\n• 💣 Минёр — рискни и забери выигрыш\n• 📈 Апгрейдер — испытай удачу\n• 🪙 Орёл/Решка — удвой ставку\n• 🎲 Лаки-Дайс — угадай сумму\n\n📦 Ежедневный бокс — заходи каждый день\n🎟 Промокоды — забирай бонусы\n\n━━━━━━━━━━━━━━━\n\nВыберите раздел 👇",
+    "text_about": "📖 <b>Как это работает</b>\n\n━━━━━━━━━━━━━━━\n\n1️⃣ <b>Купить GRAM</b>\n   • Выберите количество (от 0.5 до 5000 GRAM)\n   • Переведите на карту\n   • Прикрепите чек и нажмите «Я оплатил»\n   • Ждите подтверждения\n\n2️⃣ <b>Играть в Mini App</b>\n   🎁 Кейсы — открывай и выигрывай\n   💣 Минёр — открывай клетки\n   📈 Апгрейдер — крути колесо\n   🪙 Орёл/Решка — удвой ставку\n   🎲 Лаки-Дайс — угадай сумму\n\n3️⃣ <b>Вывести GRAM</b>\n   • Создайте заявку на вывод\n   • Укажите TON-кошелёк или @username\n   • Дождитесь подтверждения\n\n━━━━━━━━━━━━━━━\n\n🎟 <b>Промокоды</b> — забирайте бонусы\n📦 <b>Ежедневный бокс</b> — доступен после 1-го пополнения\n\n⚠️ <i>Это развлекательная игра. GRAM — виртуальный баланс.</i>",
+    "text_promo": "🎟 <b>Промокоды</b>\n\n━━━━━━━━━━━━━━━\n\nВведите промокод ниже, чтобы получить бонус GRAM.\n\n📢 Следите за новыми промокодами здесь:\n{promo_channel}",
+}
+
+# Кнопки главного меню (редактируемые)
+DEFAULT_BUTTONS = {
+    "btn_profile":       {"text": "👤 Профиль",            "enabled": 1, "photo": "", "caption": "", "cb": "m_profile"},
+    "btn_buy":           {"text": "💎 Купить GRAM",         "enabled": 1, "photo": "", "caption": "", "cb": "m_buy"},
+    "btn_withdraw":      {"text": "📤 Заявка на вывод",     "enabled": 1, "photo": "", "caption": "", "cb": "m_withdraw"},
+    "btn_rate":          {"text": "💱 Курс GRAM",           "enabled": 1, "photo": "", "caption": "", "cb": "m_rate"},
+    "btn_promo":         {"text": "🎟 Промокоды",           "enabled": 1, "photo": "", "caption": "", "cb": "m_promo"},
+    "btn_my_requests":   {"text": "📋 Мои заявки",          "enabled": 1, "photo": "", "caption": "", "cb": "m_my_requests"},
+    "btn_reviews":       {"text": "⭐ Отзывы",              "enabled": 1, "photo": "", "caption": "", "cb": "m_reviews"},
+    "btn_channel":       {"text": "📢 Наш канал",           "enabled": 1, "photo": "", "caption": "", "cb": "m_channel"},
+    "btn_support":       {"text": "🆘 Поддержка",           "enabled": 1, "photo": "", "caption": "", "cb": "m_support"},
+    "btn_about":         {"text": "📖 Как это работает",    "enabled": 1, "photo": "", "caption": "", "cb": "m_about"},
 }
 
 def init_db():
@@ -147,10 +163,44 @@ def init_db():
             used_at TEXT,
             UNIQUE(code, user_id)
         );
+        CREATE TABLE IF NOT EXISTS coin_stats (
+            user_id INTEGER PRIMARY KEY,
+            wins INTEGER DEFAULT 0, losses INTEGER DEFAULT 0,
+            streak_win INTEGER DEFAULT 0, streak_loss INTEGER DEFAULT 0,
+            total_bet REAL DEFAULT 0, total_win REAL DEFAULT 0,
+            updated_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS dice_stats (
+            user_id INTEGER PRIMARY KEY,
+            wins INTEGER DEFAULT 0, losses INTEGER DEFAULT 0,
+            streak_win INTEGER DEFAULT 0, streak_loss INTEGER DEFAULT 0,
+            total_bet REAL DEFAULT 0, total_win REAL DEFAULT 0,
+            updated_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS daily_boxes (
+            user_id INTEGER PRIMARY KEY,
+            last_claim_date TEXT,
+            streak INTEGER DEFAULT 0,
+            last_claim_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS daily_bonuses (
+            user_id INTEGER PRIMARY KEY,
+            bonus_percent REAL DEFAULT 0,
+            expires_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS menu_buttons (
+            key TEXT PRIMARY KEY,
+            text TEXT, enabled INTEGER DEFAULT 1,
+            photo TEXT, caption TEXT, cb TEXT
+        );
         """)
         for k, v in DEFAULT_SETTINGS.items():
             c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (k, v))
         c.execute("DELETE FROM settings WHERE key='requisites_ru'")
+        for key, b in DEFAULT_BUTTONS.items():
+            c.execute(
+                "INSERT OR IGNORE INTO menu_buttons(key,text,enabled,photo,caption,cb) VALUES(?,?,?,?,?,?)",
+                (key, b["text"], b["enabled"], b["photo"], b["caption"], b["cb"]))
         for table, col, typ in [
             ("users", "balance", "REAL DEFAULT 0"),
             ("requests", "amount", "REAL DEFAULT 0"),
@@ -340,12 +390,7 @@ def delete_promo(code):
         c.execute("DELETE FROM promocode_uses WHERE code=?", (code.strip().upper(),))
         return cur.rowcount
 
-def promo_used_by(code, uid):
-    with db() as c:
-        return bool(c.execute("SELECT 1 FROM promocode_uses WHERE code=? AND user_id=?", (code.strip().upper(), uid)).fetchone())
-
 def activate_promo(code, uid):
-    """Возвращает (status, bonus): ok/not_found/used_by_user/exhausted"""
     code = code.strip().upper()
     with db() as c:
         p = c.execute("SELECT * FROM promocodes WHERE code=?", (code,)).fetchone()
@@ -361,35 +406,75 @@ def activate_promo(code, uid):
     add_balance(uid, bonus)
     return "ok", bonus
 
+# ---------- СТАТИСТИКА ИГР ----------
+def _get_stat(table, uid):
+    with db() as c:
+        row = c.execute(f"SELECT * FROM {table} WHERE user_id=?", (uid,)).fetchone()
+        if not row:
+            c.execute(f"INSERT OR IGNORE INTO {table}(user_id,updated_at) VALUES(?,?)", (uid, now_iso()))
+            row = c.execute(f"SELECT * FROM {table} WHERE user_id=?", (uid,)).fetchone()
+    return row
+
+def _update_stat(table, uid, bet, win, is_win):
+    row = _get_stat(table, uid)
+    sw = (row["streak_win"] or 0)
+    sl = (row["streak_loss"] or 0)
+    if is_win:
+        sw += 1; sl = 0
+    else:
+        sl += 1; sw = 0
+    with db() as c:
+        c.execute(
+            f"UPDATE {table} SET wins=wins+?, losses=losses+?, streak_win=?, streak_loss=?, "
+            f"total_bet=total_bet+?, total_win=total_win+?, updated_at=? WHERE user_id=?",
+            (1 if is_win else 0, 0 if is_win else 1, sw, sl, bet, win if is_win else 0, now_iso(), uid))
+
+# ---------- КНОПКИ МЕНЮ ----------
+def get_menu_button(key):
+    with db() as c:
+        row = c.execute("SELECT * FROM menu_buttons WHERE key=?", (key,)).fetchone()
+    return row
+
+def all_menu_buttons():
+    with db() as c:
+        return c.execute("SELECT * FROM menu_buttons ORDER BY key").fetchall()
+
+def set_menu_button_field(key, field, value):
+    if field not in ("text", "enabled", "photo", "caption"):
+        return
+    with db() as c:
+        c.execute(f"UPDATE menu_buttons SET {field}=? WHERE key=?", (value, key))
+
+# ---------- КЕЙСЫ (воздух заменён минималками) ----------
 CASES = [
     {"id": "c005", "name": "Копейка",    "price": 0.05, "emoji": "🪙", "color": "#64748b",
-     "drops": [(60, 0.0), (20, 0.03), (13, 0.05), (6, 0.10), (1, 0.25)]},
+     "drops": [(60, 0.02), (20, 0.03), (13, 0.05), (6, 0.10), (1, 0.25)]},
     {"id": "c01",  "name": "Мини",       "price": 0.10, "emoji": "🧧", "color": "#7c3aed",
-     "drops": [(58, 0.0), (20, 0.06), (13, 0.10), (7, 0.20), (2, 0.50)]},
+     "drops": [(58, 0.03), (20, 0.06), (13, 0.10), (7, 0.20), (2, 0.50)]},
     {"id": "c03",  "name": "Малыш",      "price": 0.30, "emoji": "🎈", "color": "#ec4899",
-     "drops": [(56, 0.0), (20, 0.18), (13, 0.30), (8, 0.60), (3, 1.50)]},
+     "drops": [(56, 0.05), (20, 0.18), (13, 0.30), (8, 0.60), (3, 1.50)]},
     {"id": "c05",  "name": "Старт",      "price": 0.5,  "emoji": "🎁", "color": "#4f46e5",
-     "drops": [(55, 0.0), (20, 0.3), (13, 0.5), (8, 1.0), (3, 2.5), (1, 5.0)]},
+     "drops": [(55, 0.10), (20, 0.3), (13, 0.5), (8, 1.0), (3, 2.5), (1, 5.0)]},
     {"id": "c1",   "name": "Новичок",    "price": 1.0,  "emoji": "📦", "color": "#0ea5e9",
-     "drops": [(54, 0.0), (20, 0.6), (14, 1.0), (8, 2.0), (3, 5.0), (1, 10.0)]},
+     "drops": [(54, 0.15), (20, 0.6), (14, 1.0), (8, 2.0), (3, 5.0), (1, 10.0)]},
     {"id": "c2",   "name": "Бронза",     "price": 2.0,  "emoji": "🥉", "color": "#b45309",
-     "drops": [(53, 0.0), (20, 1.2), (14, 2.0), (8, 4.0), (4, 10.0), (1, 20.0)]},
+     "drops": [(53, 0.30), (20, 1.2), (14, 2.0), (8, 4.0), (4, 10.0), (1, 20.0)]},
     {"id": "c3",   "name": "Серебро",    "price": 3.0,  "emoji": "🥈", "color": "#94a3b8",
-     "drops": [(52, 0.0), (20, 1.8), (14, 3.0), (8, 6.0), (4, 15.0), (2, 30.0)]},
+     "drops": [(52, 0.40), (20, 1.8), (14, 3.0), (8, 6.0), (4, 15.0), (2, 30.0)]},
     {"id": "c5",   "name": "Золото",     "price": 5.0,  "emoji": "🥇", "color": "#eab308",
-     "drops": [(51, 0.0), (20, 3.0), (15, 5.0), (8, 10.0), (5, 25.0), (1, 50.0)]},
+     "drops": [(51, 0.70), (20, 3.0), (15, 5.0), (8, 10.0), (5, 25.0), (1, 50.0)]},
     {"id": "c7",   "name": "Платина",    "price": 7.0,  "emoji": "💠", "color": "#06b6d4",
-     "drops": [(50, 0.0), (20, 4.2), (15, 7.0), (9, 14.0), (5, 35.0), (1, 70.0)]},
+     "drops": [(50, 1.00), (20, 4.2), (15, 7.0), (9, 14.0), (5, 35.0), (1, 70.0)]},
     {"id": "c10",  "name": "Алмаз",      "price": 10.0, "emoji": "💎", "color": "#3b82f6",
-     "drops": [(49, 0.0), (20, 6.0), (16, 10.0), (9, 20.0), (5, 50.0), (1, 100.0)]},
+     "drops": [(49, 1.50), (20, 6.0), (16, 10.0), (9, 20.0), (5, 50.0), (1, 100.0)]},
     {"id": "c12",  "name": "Сапфир",     "price": 12.0, "emoji": "🔷", "color": "#1d4ed8",
-     "drops": [(48, 0.0), (20, 7.2), (16, 12.0), (10, 24.0), (5, 60.0), (1, 120.0)]},
+     "drops": [(48, 1.80), (20, 7.2), (16, 12.0), (10, 24.0), (5, 60.0), (1, 120.0)]},
     {"id": "c13",  "name": "Изумруд",    "price": 13.0, "emoji": "🟢", "color": "#10b981",
-     "drops": [(47, 0.0), (20, 7.8), (17, 13.0), (10, 26.0), (5, 65.0), (1, 130.0)]},
+     "drops": [(47, 2.00), (20, 7.8), (17, 13.0), (10, 26.0), (5, 65.0), (1, 130.0)]},
     {"id": "c15",  "name": "Рубин",      "price": 15.0, "emoji": "🔴", "color": "#dc2626",
-     "drops": [(46, 0.0), (20, 9.0), (17, 15.0), (11, 30.0), (5, 75.0), (1, 150.0)]},
+     "drops": [(46, 2.50), (20, 9.0), (17, 15.0), (11, 30.0), (5, 75.0), (1, 150.0)]},
     {"id": "c20",  "name": "Легенда",    "price": 20.0, "emoji": "👑", "color": "#a855f7",
-     "drops": [(45, 0.0), (20, 12.0), (18, 20.0), (11, 40.0), (5, 100.0), (1, 200.0)]},
+     "drops": [(45, 3.50), (20, 12.0), (18, 20.0), (11, 40.0), (5, 100.0), (1, 200.0)]},
 ]
 
 def case_by_id(cid):
@@ -451,25 +536,31 @@ dp = Dispatcher()
 pending_buy = {}
 awaiting_withdraw_reqs = {}
 awaiting_receipt_draft = {}
-awaiting_promo_input = set()   # uid, ожидающие ввод промокода
+awaiting_promo_input = set()
 admin_state = {}
 in_admin_panel = set()
 broadcast_state = {}
 
 # ---------- КЛАВИАТУРЫ ----------
 def main_menu_ikb():
-    rows = [
-        [InlineKeyboardButton(text="👤 Профиль", callback_data="m_profile"),
-         InlineKeyboardButton(text="💎 Купить GRAM", callback_data="m_buy")],
-        [InlineKeyboardButton(text="📤 Заявка на вывод", callback_data="m_withdraw"),
-         InlineKeyboardButton(text="💱 Курс GRAM", callback_data="m_rate")],
-        [InlineKeyboardButton(text="🎟 Промокоды", callback_data="m_promo"),
-         InlineKeyboardButton(text="📋 Мои заявки", callback_data="m_my_requests")],
-        [InlineKeyboardButton(text="⭐ Отзывы", callback_data="m_reviews"),
-         InlineKeyboardButton(text="📢 Наш канал", callback_data="m_channel")],
-        [InlineKeyboardButton(text="🆘 Поддержка", callback_data="m_support"),
-         InlineKeyboardButton(text="📖 Как это работает", callback_data="m_about")],
+    rows = []
+    buttons = all_menu_buttons()
+    btn_map = {b["key"]: b for b in buttons}
+    layout = [
+        ("btn_profile", "btn_buy"),
+        ("btn_withdraw", "btn_rate"),
+        ("btn_promo", "btn_my_requests"),
+        ("btn_reviews", "btn_channel"),
+        ("btn_support", "btn_about"),
     ]
+    for left, right in layout:
+        row = []
+        for k in (left, right):
+            b = btn_map.get(k)
+            if b and b["enabled"]:
+                row.append(InlineKeyboardButton(text=b["text"], callback_data=b["cb"]))
+        if row:
+            rows.append(row)
     url = WEBAPP_URL or ""
     if url:
         rows.insert(0, [InlineKeyboardButton(
@@ -514,23 +605,25 @@ def promo_ikb():
 
 def admin_menu_ikb():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="📥 Активные заявки", callback_data="a_active")],
+        [InlineKeyboardButton(text="📥 Активные заявки", callback_data="a_active"),
+         InlineKeyboardButton(text="📋 Черновики", callback_data="a_drafts")],
         [InlineKeyboardButton(text="🕓 История заявок", callback_data="a_history")],
-        [InlineKeyboardButton(text="📋 Черновики (чек есть, не оплатил)", callback_data="a_drafts")],
         [InlineKeyboardButton(text="👤 Профиль", callback_data="a_profile"),
          InlineKeyboardButton(text="📊 Статистика", callback_data="a_stats")],
-        [InlineKeyboardButton(text="📈 Аналитика 24ч/7д/30д", callback_data="a_analytics")],
+        [InlineKeyboardButton(text="📈 Аналитика", callback_data="a_analytics"),
+         InlineKeyboardButton(text="🏆 Топ игроков", callback_data="a_top")],
         [InlineKeyboardButton(text="🔍 Найти пользователя", callback_data="a_find_user")],
-        [InlineKeyboardButton(text="🏆 Топ игроков", callback_data="a_top")],
         [InlineKeyboardButton(text="💎 Выдать GRAM", callback_data="a_give_gram")],
-        [InlineKeyboardButton(text="💱 Курс RUB", callback_data="a_rate_rub")],
-        [InlineKeyboardButton(text="💳 Карта и получатель", callback_data="a_reqs"),
-         InlineKeyboardButton(text="📝 Тексты", callback_data="a_texts")],
+        [InlineKeyboardButton(text="💱 Курс RUB", callback_data="a_rate_rub"),
+         InlineKeyboardButton(text="💳 Реквизиты", callback_data="a_reqs")],
         [InlineKeyboardButton(text="🎟 Промокоды", callback_data="a_promo")],
+        [InlineKeyboardButton(text="📝 Тексты", callback_data="a_texts"),
+         InlineKeyboardButton(text="🔘 Кнопки меню", callback_data="a_buttons")],
         [InlineKeyboardButton(text="⭐ Отзывы", callback_data="a_reviews"),
-         InlineKeyboardButton(text="👮 Администраторы", callback_data="a_admins")],
+         InlineKeyboardButton(text="👮 Админы", callback_data="a_admins")],
         [InlineKeyboardButton(text="📢 Канал", callback_data="a_channel"),
          InlineKeyboardButton(text="🆘 Поддержка", callback_data="a_support")],
+        [InlineKeyboardButton(text="🔗 Ссылки подписки", callback_data="a_sub_urls")],
         [InlineKeyboardButton(text="📜 Лог действий", callback_data="a_log")],
         [InlineKeyboardButton(text="📣 Рассылка", callback_data="a_broadcast")],
         [InlineKeyboardButton(text="🚪 Выйти из админки", callback_data="a_exit")],
@@ -721,7 +814,7 @@ async def c_profile(c: CallbackQuery):
             f"━━━━━━━━━━━━━━━\n"
             f"📥 Пополнено: <b>{buy_sum:.2f} GRAM</b>\n"
             f"📤 Выведено: <b>{wd_sum:.2f} GRAM</b>\n"
-            f"🎟 Промокодов активировано: <b>{promos}</b>\n"
+            f"🎟 Промокодов: <b>{promos}</b>\n"
             f"🎮 Игр сыграно: <b>{games['c']}</b>\n"
             f"💵 Оборот в играх: <b>{games['b']:.2f} GRAM</b>\n"
             f"🏆 Выиграно: <b>{games['w']:.2f} GRAM</b>")
@@ -867,12 +960,10 @@ async def c_buy_confirm(c: CallbackQuery):
         await c.message.edit_text("🏠 <b>Главное меню</b>", reply_markup=main_menu_ikb())
         await c.answer()
         return
-
     act = active_request_of(uid)
     if act:
         await c.answer(f"У вас уже есть активная заявка {act['number']}", show_alert=True)
         return
-
     mode = data.get("mode", "buy")
     if mode == "withdraw":
         bal = balance_of(uid)
@@ -1044,6 +1135,141 @@ async def a_exit(c: CallbackQuery):
     await c.message.answer("🏠 <b>Главное меню</b>", reply_markup=main_menu_ikb())
     await c.answer()
 
+# ---------- РЕДАКТОР КНОПОК МЕНЮ ----------
+@dp.callback_query(F.data == "a_buttons")
+async def a_buttons(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    buttons = all_menu_buttons()
+    lines = ["🔘 <b>Кнопки главного меню</b>\n",
+             "━━━━━━━━━━━━━━━\n",
+             "<i>Нажмите на кнопку ниже — можно изменить текст, добавить фото, включить/выключить</i>\n"]
+    kb_rows = []
+    for b in buttons:
+        status = "🟢" if b["enabled"] else "🔴"
+        photo_mark = "📷" if b["photo"] else "  "
+        lines.append(f"{status} {photo_mark} <code>{b['key']}</code> — {b['text']}")
+        kb_rows.append([InlineKeyboardButton(
+            text=f"{status} {b['text'][:35]}",
+            callback_data=f"btn_edit:{b['key']}")])
+    kb_rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")])
+    await c.message.edit_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_rows))
+    await c.answer()
+
+@dp.callback_query(F.data.startswith("btn_edit:"))
+async def a_btn_edit(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    key = c.data.split(":", 1)[1]
+    b = get_menu_button(key)
+    if not b:
+        await c.answer("Кнопка не найдена", show_alert=True)
+        return
+    text = (f"🔘 <b>Кнопка меню</b>\n"
+            f"━━━━━━━━━━━━━━━\n\n"
+            f"🔑 Ключ: <code>{b['key']}</code>\n"
+            f"📝 Текст: <b>{b['text']}</b>\n"
+            f"📌 Статус: <b>{'🟢 Активна' if b['enabled'] else '🔴 Выключена'}</b>\n"
+            f"📷 Фото: {'✅ Прикреплено' if b['photo'] else '❌ Нет'}\n"
+            f"🎯 Callback: <code>{b['cb']}</code>")
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✏️ Изменить текст", callback_data=f"btn_text:{key}"),
+         InlineKeyboardButton(text="📷 Добавить/заменить фото", callback_data=f"btn_photo:{key}")],
+        [InlineKeyboardButton(text=("🔴 Выключить" if b["enabled"] else "🟢 Включить"), callback_data=f"btn_toggle:{key}"),
+         InlineKeyboardButton(text="🗑 Удалить фото", callback_data=f"btn_photo_del:{key}")],
+        [InlineKeyboardButton(text="👁 Предпросмотр", callback_data=f"btn_preview:{key}")],
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_buttons")],
+    ])
+    await c.message.edit_text(text, reply_markup=kb)
+    await c.answer()
+
+@dp.callback_query(F.data.startswith("btn_text:"))
+async def a_btn_text(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    key = c.data.split(":", 1)[1]
+    b = get_menu_button(key)
+    if not b:
+        await c.answer("Кнопка не найдена", show_alert=True)
+        return
+    admin_state[c.from_user.id] = f"btn_text:{key}"
+    await c.message.edit_text(
+        f"✏️ <b>Изменение текста кнопки</b>\n\n"
+        f"Ключ: <code>{key}</code>\n"
+        f"Сейчас: <b>{b['text']}</b>\n\n"
+        f"Отправьте новый текст (можно с эмодзи):",
+        reply_markup=admin_back_ikb())
+    await c.answer()
+
+@dp.callback_query(F.data.startswith("btn_photo:"))
+async def a_btn_photo(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    key = c.data.split(":", 1)[1]
+    admin_state[c.from_user.id] = f"btn_photo:{key}"
+    await c.message.edit_text(
+        f"📷 <b>Прикрепление фото</b>\n\n"
+        f"Ключ: <code>{key}</code>\n\n"
+        f"Отправьте <b>фото</b> следующим сообщением.",
+        reply_markup=admin_back_ikb())
+    await c.answer()
+
+@dp.callback_query(F.data.startswith("btn_photo_del:"))
+async def a_btn_photo_del(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    key = c.data.split(":", 1)[1]
+    set_menu_button_field(key, "photo", "")
+    log_admin_action(c.from_user.id, "btn_photo_del", key, "")
+    await c.answer("Фото удалено")
+    c.data = f"btn_edit:{key}"
+    await a_btn_edit(c)
+
+@dp.callback_query(F.data.startswith("btn_toggle:"))
+async def a_btn_toggle(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    key = c.data.split(":", 1)[1]
+    b = get_menu_button(key)
+    if not b:
+        await c.answer("Кнопка не найдена", show_alert=True)
+        return
+    new_val = 0 if b["enabled"] else 1
+    set_menu_button_field(key, "enabled", new_val)
+    log_admin_action(c.from_user.id, "btn_toggle", key, f"enabled={new_val}")
+    await c.answer("🟢 Включена" if new_val else "🔴 Выключена")
+    c.data = f"btn_edit:{key}"
+    await a_btn_edit(c)
+
+@dp.callback_query(F.data.startswith("btn_preview:"))
+async def a_btn_preview(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    key = c.data.split(":", 1)[1]
+    b = get_menu_button(key)
+    if not b:
+        await c.answer("Кнопка не найдена", show_alert=True)
+        return
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=b["text"], callback_data=b["cb"])],
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data=f"btn_edit:{key}")],
+    ])
+    if b["photo"]:
+        try:
+            await c.message.answer_photo(b["photo"], caption=f"👁 <b>Предпросмотр</b> — {b['text']}", reply_markup=kb)
+        except Exception:
+            await c.message.answer(f"👁 <b>Предпросмотр</b>\n\n{b['text']}", reply_markup=kb)
+    else:
+        await c.message.answer(f"👁 <b>Предпросмотр кнопки</b>\n\n{b['text']}", reply_markup=kb)
+    await c.answer()
+
 # ---------- ПРОМОКОДЫ (АДМИН) ----------
 @dp.callback_query(F.data == "a_promo")
 async def a_promo(c: CallbackQuery):
@@ -1070,8 +1296,7 @@ async def a_promo_create(c: CallbackQuery):
         "🎟 <b>Создание промокода</b>\n"
         "━━━━━━━━━━━━━━━\n\n"
         "Шаг 1 из 3: <b>введите код промокода</b>\n\n"
-        "💡 Примеры: <code>GRAM2025</code>, <code>BONUS10</code>\n"
-        "Только латиница/цифры, без пробелов.",
+        "💡 Примеры: <code>GRAM2025</code>, <code>BONUS10</code>",
         reply_markup=admin_back_ikb())
     await c.answer()
 
@@ -1089,14 +1314,11 @@ async def a_promo_list(c: CallbackQuery):
     for p in promos:
         left = p["max_uses"] - p["uses"]
         if left > 0:
-            icon = "🟢"
-            status = f"осталось {left}/{p['max_uses']}"
+            icon = "🟢"; status = f"осталось {left}/{p['max_uses']}"
         elif left == 0:
-            icon = "🔴"
-            status = f"закончились ({p['uses']}/{p['max_uses']})"
+            icon = "🔴"; status = f"закончились ({p['uses']}/{p['max_uses']})"
         else:
-            icon = "⚠️"
-            status = f"перебор ({p['uses']}/{p['max_uses']})"
+            icon = "⚠️"; status = f"перебор ({p['uses']}/{p['max_uses']})"
         lines.append(f"{icon} <code>{p['code']}</code> — +{p['bonus']:.2f} GRAM — {status}")
     text = "\n".join(lines) + "\n\nУдалить: /del_promo КОД"
     await c.message.edit_text(text, reply_markup=admin_promo_ikb())
@@ -1109,7 +1331,7 @@ async def a_promo_delete(c: CallbackQuery):
         return
     admin_state[c.from_user.id] = "promo_delete"
     await c.message.edit_text(
-        "🗑 <b>Удаление промокода</b>\n\nВведите код промокода, который нужно удалить:",
+        "🗑 <b>Удаление промокода</b>\n\nВведите код промокода:",
         reply_markup=admin_back_ikb())
     await c.answer()
 
@@ -1141,6 +1363,39 @@ async def cmd_del_promo(m: Message):
         await m.answer(f"✅ Промокод <code>{code}</code> удалён.", reply_markup=admin_menu_ikb())
     else:
         await m.answer("Промокод не найден.")
+
+# ---------- ССЫЛКИ ПОДПИСКИ ----------
+@dp.callback_query(F.data == "a_sub_urls")
+async def a_sub_urls(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    text = (f"🔗 <b>Ссылки для подписки в Mini App</b>\n"
+            f"━━━━━━━━━━━━━━━\n\n"
+            f"📢 Канал: {get_setting('sub_channel_url') or '—'}\n"
+            f"⭐ Отзывы: {get_setting('sub_reviews_url') or '—'}\n\n"
+            f"Выберите что изменить:")
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📢 Канал", callback_data="a_sub_ch")],
+        [InlineKeyboardButton(text="⭐ Отзывы", callback_data="a_sub_rv")],
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")],
+    ])
+    await c.message.edit_text(text, reply_markup=kb)
+    await c.answer()
+
+@dp.callback_query(F.data == "a_sub_ch")
+async def a_sub_ch(c: CallbackQuery):
+    if not check_admin_cb(c): return
+    admin_state[c.from_user.id] = "sub_channel_url"
+    await c.message.edit_text("📢 Отправьте ссылку на канал (https://t.me/...):", reply_markup=admin_back_ikb())
+    await c.answer()
+
+@dp.callback_query(F.data == "a_sub_rv")
+async def a_sub_rv(c: CallbackQuery):
+    if not check_admin_cb(c): return
+    admin_state[c.from_user.id] = "sub_reviews_url"
+    await c.message.edit_text("⭐ Отправьте ссылку на канал с отзывами (https://t.me/...):", reply_markup=admin_back_ikb())
+    await c.answer()
 
 # ---------- ЗАЯВКИ (АДМИН) ----------
 @dp.callback_query(F.data == "a_active")
@@ -1320,7 +1575,6 @@ async def a_analytics(c: CallbackQuery):
     await c.message.edit_text("\n".join(lines), reply_markup=admin_back_ikb())
     await c.answer()
 
-# ---------- ТОП ИГРОКОВ ----------
 @dp.callback_query(F.data == "a_top")
 async def a_top(c: CallbackQuery):
     if not check_admin_cb(c):
@@ -1342,7 +1596,6 @@ async def a_top(c: CallbackQuery):
     await c.message.edit_text("\n".join(lines), reply_markup=admin_back_ikb())
     await c.answer()
 
-# ---------- ЛОГ ДЕЙСТВИЙ ----------
 @dp.callback_query(F.data == "a_log")
 async def a_log(c: CallbackQuery):
     if not check_admin_cb(c):
@@ -1410,7 +1663,8 @@ async def show_user_card(c_or_m, target_uid):
             f"📦 Всего заявок: <b>{req_total}</b>\n\n")
     if games:
         text += "🎮 <b>Игры:</b>\n"
-        gmap = {"case": "🎁 Кейсы", "mines": "💣 Минёр", "upgrade": "📈 Апгрейдер"}
+        gmap = {"case": "🎁 Кейсы", "mines": "💣 Минёр", "upgrade": "📈 Апгрейдер",
+                "coin": "🪙 Монетка", "dice": "🎲 Кости", "daily_box": "📦 Бокс"}
         for g in games:
             text += (f"  {gmap.get(g['game'], g['game'])}: {g['c']} игр, "
                      f"ставки {g['bet']:.2f}, выигрыш {g['win']:.2f}\n")
@@ -1579,7 +1833,8 @@ async def a_stats(c: CallbackQuery):
             f"🎟 Промокодов: <b>{promo_cnt}</b> | активаций: <b>{promo_used}</b>\n\n")
     if games:
         text += "🎮 <b>Игры:</b>\n"
-        gmap = {"case": "🎁 Кейсы", "mines": "💣 Минёр", "upgrade": "📈 Апгрейдер"}
+        gmap = {"case": "🎁 Кейсы", "mines": "💣 Минёр", "upgrade": "📈 Апгрейдер",
+                "coin": "🪙 Монетка", "dice": "🎲 Кости", "daily_box": "📦 Бокс"}
         for g in games:
             text += f"  {gmap.get(g['game'], g['game'])}: {g['c']} игр, ставки {g['b']:.2f}, выигрыш {g['w']:.2f}\n"
     await c.message.edit_text(text, reply_markup=admin_back_ikb())
@@ -1904,6 +2159,19 @@ async def bc_confirm_send(c: CallbackQuery):
 @dp.message(F.photo | F.document)
 async def c_photo_router(m: Message):
     uid = m.from_user.id
+
+    # Админ: фото для кнопки меню
+    st_admin = admin_state.get(uid)
+    if is_admin(uid) and st_admin and st_admin.startswith("btn_photo:"):
+        key = st_admin.split(":", 1)[1]
+        file_id = m.photo[-1].file_id if m.photo else m.document.file_id
+        set_menu_button_field(key, "photo", file_id)
+        admin_state.pop(uid, None)
+        log_admin_action(uid, "btn_photo_set", key, "")
+        await m.answer(f"✅ Фото прикреплено к кнопке <code>{key}</code>", reply_markup=admin_menu_ikb())
+        return
+
+    # Админ: фото в рассылку
     if is_admin(uid) and broadcast_state.get(uid, {}).get("stage") == "photo":
         file_id = m.photo[-1].file_id if m.photo else m.document.file_id
         broadcast_state[uid]["photo_id"] = file_id
@@ -1918,6 +2186,7 @@ async def c_photo_router(m: Message):
         )
         return
 
+    # Чек для черновика
     draft_id = awaiting_receipt_draft.pop(uid, None)
     if draft_id:
         d = get_draft(uid)
@@ -1961,7 +2230,7 @@ async def text_router(m: Message):
     if not text or text.startswith("/"):
         return
 
-    # 1) Рассылка: шаг текста
+    # 1) Рассылка
     if is_admin(uid) and broadcast_state.get(uid, {}).get("stage") == "text":
         st = broadcast_state[uid]
         st["text"] = text
@@ -2009,7 +2278,7 @@ async def text_router(m: Message):
             awaiting_withdraw_reqs.pop(uid, None)
         return
 
-    # 3) Ввод промокода клиентом
+    # 3) Промокод от клиента
     if uid in awaiting_promo_input:
         awaiting_promo_input.discard(uid)
         await handle_promo_input(m, text)
@@ -2043,8 +2312,7 @@ async def text_router(m: Message):
         if state == "rate_rub":
             try:
                 v = float(text.replace(",", "."))
-                if v <= 0:
-                    raise ValueError
+                if v <= 0: raise ValueError
             except ValueError:
                 await m.answer("Введите положительное число, например 85 или 87.5")
                 return
@@ -2073,6 +2341,22 @@ async def text_router(m: Message):
             log_admin_action(uid, "set_promo_channel", "", text)
             await m.answer(f"✅ Ссылка на канал с промокодами обновлена:\n{text}", reply_markup=admin_menu_ikb())
             return
+        if state == "sub_channel_url":
+            if not text.startswith("http"):
+                await m.answer("Ссылка должна начинаться с https://")
+                return
+            set_setting("sub_channel_url", text)
+            admin_state.pop(uid, None)
+            await m.answer(f"✅ Ссылка на канал обновлена:\n{text}", reply_markup=admin_menu_ikb())
+            return
+        if state == "sub_reviews_url":
+            if not text.startswith("http"):
+                await m.answer("Ссылка должна начинаться с https://")
+                return
+            set_setting("sub_reviews_url", text)
+            admin_state.pop(uid, None)
+            await m.answer(f"✅ Ссылка на отзывы обновлена:\n{text}", reply_markup=admin_menu_ikb())
+            return
         if state == "promo_code":
             code = text.strip().upper()
             if not code or len(code) > 32:
@@ -2082,30 +2366,24 @@ async def text_router(m: Message):
                 await m.answer(f"⚠️ Промокод <code>{code}</code> уже существует. Введите другой:")
                 return
             admin_state[uid] = f"promo_bonus:{code}"
-            await m.answer(
-                f"✅ Код: <code>{code}</code>\n\n"
-                f"Шаг 2 из 3: <b>введите бонус в GRAM</b> (например 5 или 2.5):")
+            await m.answer(f"✅ Код: <code>{code}</code>\n\nШаг 2 из 3: <b>введите бонус в GRAM</b> (например 5 или 2.5):")
             return
         if state.startswith("promo_bonus:"):
             code = state.split(":", 1)[1]
             try:
                 bonus = float(text.replace(",", "."))
-                if bonus <= 0:
-                    raise ValueError
+                if bonus <= 0: raise ValueError
             except ValueError:
                 await m.answer("Введите положительное число, например 5 или 2.5")
                 return
             admin_state[uid] = f"promo_uses:{code}:{bonus}"
-            await m.answer(
-                f"✅ Бонус: <b>{bonus} GRAM</b>\n\n"
-                f"Шаг 3 из 3: <b>введите количество активаций</b> (целое число, например 100):")
+            await m.answer(f"✅ Бонус: <b>{bonus} GRAM</b>\n\nШаг 3 из 3: <b>введите количество активаций</b> (целое число):")
             return
         if state.startswith("promo_uses:"):
             _, code, bonus_s = state.split(":", 2)
             try:
                 max_uses = int(text)
-                if max_uses <= 0:
-                    raise ValueError
+                if max_uses <= 0: raise ValueError
             except ValueError:
                 await m.answer("Введите целое положительное число, например 100")
                 return
@@ -2130,6 +2408,13 @@ async def text_router(m: Message):
             else:
                 await m.answer("Промокод не найден.", reply_markup=admin_promo_ikb())
             return
+        if state.startswith("btn_text:"):
+            key = state.split(":", 1)[1]
+            set_menu_button_field(key, "text", text)
+            admin_state.pop(uid, None)
+            log_admin_action(uid, "btn_text_set", key, text)
+            await m.answer(f"✅ Текст кнопки <code>{key}</code> обновлён: <b>{text}</b>", reply_markup=admin_menu_ikb())
+            return
         if state == "give_gram_uid":
             if not text.isdigit():
                 await m.answer("Введите числовой Telegram ID.")
@@ -2141,8 +2426,7 @@ async def text_router(m: Message):
             target_uid = state.split(":", 1)[1]
             try:
                 amount = float(text.replace(",", "."))
-                if amount <= 0:
-                    raise ValueError
+                if amount <= 0: raise ValueError
             except ValueError:
                 await m.answer("Введите положительное число.")
                 return
@@ -2157,8 +2441,7 @@ async def text_router(m: Message):
             target_uid = state.split(":", 1)[1]
             try:
                 new_bal = float(text.replace(",", "."))
-                if new_bal < 0:
-                    raise ValueError
+                if new_bal < 0: raise ValueError
             except ValueError:
                 await m.answer("Введите неотрицательное число.")
                 return
@@ -2176,13 +2459,11 @@ async def text_router(m: Message):
             elif text.startswith("@"):
                 with db() as conn:
                     row = conn.execute("SELECT user_id FROM users WHERE username=?", (text[1:],)).fetchone()
-                if row:
-                    target_uid = row["user_id"]
+                if row: target_uid = row["user_id"]
             else:
                 with db() as conn:
                     row = conn.execute("SELECT user_id FROM users WHERE username=?", (text,)).fetchone()
-                if row:
-                    target_uid = row["user_id"]
+                if row: target_uid = row["user_id"]
             if target_uid:
                 await show_user_card(m, target_uid)
             else:
@@ -2457,6 +2738,253 @@ async def api_upgrade_spin(request: Request):
         log_game(uid, "upgrade", bet, 0, multiplier=0,
                  extra={"chance": round(chance * 100, 2), "result": "lose"})
     return {"win": is_win, "chance": round(chance * 100, 2), "balance": balance_of(uid)}
+
+# ---------- ОРЁЛ/РЕШКА (с анти-разорением) ----------
+@app.post("/api/coin/toss")
+async def api_coin_toss(request: Request):
+    data = await request.json()
+    uid = verify_init_data(data.get("initData", ""))
+    if not uid:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    bet = float(data.get("bet", 0))
+    pick = data.get("pick")
+    if pick not in ("heads", "tails"):
+        return JSONResponse({"error": "bad pick"}, status_code=400)
+    if bet < MIN_BET or bet > 250:
+        return JSONResponse({"error": "bad bet"}, status_code=400)
+    if balance_of(uid) < bet:
+        return JSONResponse({"error": "not enough balance"}, status_code=400)
+
+    st = _get_stat("coin_stats", uid)
+    sw = st["streak_win"] or 0
+    sl = st["streak_loss"] or 0
+    total_bet = float(st["total_bet"] or 0)
+    total_win = float(st["total_win"] or 0)
+
+    p_player = 0.475
+    if sw >= 2:
+        p_player *= 0.45
+    elif sw == 1:
+        p_player *= 0.72
+    if total_win < total_bet * 0.5 and sl >= 2:
+        p_player = min(0.55, p_player * 1.35)
+    if bet >= 1.0 and bet > balance_of(uid) * 0.05:
+        p_player *= 0.80
+    p_player = max(0.18, min(0.60, p_player))
+
+    if random.random() < p_player:
+        outcome = pick
+    else:
+        outcome = "tails" if pick == "heads" else "heads"
+
+    is_win = (outcome == pick)
+    add_balance(uid, -bet)
+    if is_win:
+        payout = round(bet * 2, 2)
+        add_balance(uid, payout)
+    else:
+        payout = 0.0
+
+    _update_stat("coin_stats", uid, bet, payout, is_win)
+    log_game(uid, "coin", bet, payout, multiplier=2.0 if is_win else 0.0,
+             extra={"pick": pick, "outcome": outcome, "chance": round(p_player * 100, 2)})
+    return {"win": is_win, "outcome": outcome, "pick": pick,
+            "payout": payout, "balance": balance_of(uid),
+            "chance": round(p_player * 100, 2)}
+
+# ---------- ЛАКИ-ДАЙС (с анти-разорением) ----------
+@app.post("/api/dice/roll")
+async def api_dice_roll(request: Request):
+    data = await request.json()
+    uid = verify_init_data(data.get("initData", ""))
+    if not uid:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    bet = float(data.get("bet", 0))
+    target = int(data.get("target", 7))
+    mode = data.get("mode", "under")
+    if bet < MIN_BET or bet > 250:
+        return JSONResponse({"error": "bad bet"}, status_code=400)
+    if target < 2 or target > 12:
+        return JSONResponse({"error": "bad target"}, status_code=400)
+    if mode not in ("under", "over"):
+        return JSONResponse({"error": "bad mode"}, status_code=400)
+    if balance_of(uid) < bet:
+        return JSONResponse({"error": "not enough balance"}, status_code=400)
+
+    dist = {2:1, 3:2, 4:3, 5:4, 6:5, 7:6, 8:5, 9:4, 10:3, 11:2, 12:1}
+    if mode == "under":
+        win_count = sum(dist[s] for s in range(2, target))
+    else:
+        win_count = sum(dist[s] for s in range(target + 1, 13))
+    if win_count <= 0:
+        return JSONResponse({"error": "bad target for mode"}, status_code=400)
+    base_chance = win_count / 36.0
+    multiplier = round((1.0 / base_chance) * 0.95, 2)
+
+    st = _get_stat("dice_stats", uid)
+    sw = st["streak_win"] or 0
+    sl = st["streak_loss"] or 0
+    total_bet = float(st["total_bet"] or 0)
+    total_win = float(st["total_win"] or 0)
+
+    p = base_chance * 0.95
+    if sw >= 2:
+        p *= 0.50
+    elif sw == 1:
+        p *= 0.78
+    if total_win < total_bet * 0.5 and sl >= 2:
+        p = min(base_chance * 1.05, p * 1.25)
+    p = max(0.05, min(0.90, p))
+
+    d1 = random.randint(1, 6)
+    d2 = random.randint(1, 6)
+    total = d1 + d2
+    if mode == "under":
+        in_range = total < target
+    else:
+        in_range = total > target
+
+    is_win = in_range and (random.random() < (p / base_chance))
+
+    add_balance(uid, -bet)
+    if is_win:
+        payout = round(bet * multiplier, 2)
+        add_balance(uid, payout)
+    else:
+        payout = 0.0
+
+    _update_stat("dice_stats", uid, bet, payout, is_win)
+    log_game(uid, "dice", bet, payout, multiplier=multiplier if is_win else 0.0,
+             extra={"mode": mode, "target": target, "dice": [d1, d2], "total": total,
+                    "chance": round(p * 100, 2)})
+    return {"win": is_win, "dice": [d1, d2], "total": total,
+            "multiplier": multiplier, "payout": payout,
+            "balance": balance_of(uid), "mode": mode, "target": target,
+            "chance": round(p * 100, 2)}
+
+# ---------- ЕЖЕДНЕВНЫЕ БОКСЫ ----------
+@app.post("/api/daily/status")
+async def api_daily_status(request: Request):
+    data = await request.json()
+    uid = verify_init_data(data.get("initData", ""))
+    if not uid:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    ensure_user(uid, "", "")
+
+    with db() as c:
+        dep = c.execute(
+            "SELECT 1 FROM requests WHERE user_id=? AND type='buy' AND status='confirmed' LIMIT 1",
+            (uid,)).fetchone()
+        box = c.execute("SELECT * FROM daily_boxes WHERE user_id=?", (uid,)).fetchone()
+        bonus = c.execute("SELECT * FROM daily_bonuses WHERE user_id=?", (uid,)).fetchone()
+
+    has_deposit = bool(dep)
+    today = datetime.now().strftime("%Y-%m-%d")
+    last_claim = box["last_claim_date"] if box else None
+    can_claim = has_deposit and (last_claim != today)
+
+    bonus_active = False
+    bonus_percent = 0.0
+    bonus_expires = None
+    if bonus and bonus["expires_at"]:
+        try:
+            exp = datetime.strptime(bonus["expires_at"], "%Y-%m-%d %H:%M:%S")
+            if exp > now_dt():
+                bonus_active = True
+                bonus_percent = float(bonus["bonus_percent"] or 0)
+                bonus_expires = bonus["expires_at"]
+        except ValueError:
+            pass
+
+    ch_url = get_setting("sub_channel_url", get_setting("channel", ""))
+    rv_url = get_setting("sub_reviews_url", "")
+
+    return {
+        "has_deposit": has_deposit,
+        "can_claim": can_claim,
+        "last_claim": last_claim,
+        "streak": box["streak"] if box else 0,
+        "bonus_active": bonus_active,
+        "bonus_percent": bonus_percent,
+        "bonus_expires": bonus_expires,
+        "channel_url": ch_url,
+        "reviews_url": rv_url,
+        "today": today,
+    }
+
+@app.post("/api/daily/claim")
+async def api_daily_claim(request: Request):
+    data = await request.json()
+    uid = verify_init_data(data.get("initData", ""))
+    if not uid:
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    ensure_user(uid, "", "")
+    today = datetime.now().strftime("%Y-%m-%d")
+
+    with db() as c:
+        dep = c.execute(
+            "SELECT 1 FROM requests WHERE user_id=? AND type='buy' AND status='confirmed' LIMIT 1",
+            (uid,)).fetchone()
+        if not dep:
+            return JSONResponse({"error": "deposit_required"}, status_code=400)
+        box = c.execute("SELECT * FROM daily_boxes WHERE user_id=?", (uid,)).fetchone()
+        if box and box["last_claim_date"] == today:
+            return JSONResponse({"error": "already_claimed"}, status_code=400)
+
+    roll = random.random()
+    if roll < 0.70:
+        bonus = round(random.uniform(5, 10), 1)
+        exp = (now_dt() + timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+        with db() as c:
+            c.execute(
+                "INSERT INTO daily_bonuses(user_id,bonus_percent,expires_at) VALUES(?,?,?) "
+                "ON CONFLICT(user_id) DO UPDATE SET bonus_percent=excluded.bonus_percent, expires_at=excluded.expires_at",
+                (uid, bonus, exp))
+        reward_type = "bonus"
+        reward_value = bonus
+    elif roll < 0.90:
+        val = random.choice([0.01, 0.01, 0.02])
+        add_balance(uid, val)
+        reward_type = "gram"
+        reward_value = val
+    elif roll < 0.97:
+        val = random.choice([0.03, 0.04])
+        add_balance(uid, val)
+        reward_type = "gram"
+        reward_value = val
+    else:
+        val = 0.05
+        add_balance(uid, val)
+        reward_type = "gram"
+        reward_value = val
+
+    with db() as c:
+        box = c.execute("SELECT * FROM daily_boxes WHERE user_id=?", (uid,)).fetchone()
+        if box:
+            prev_date = box["last_claim_date"]
+            streak = box["streak"] or 0
+            if prev_date:
+                try:
+                    prev = datetime.strptime(prev_date, "%Y-%m-%d")
+                    delta = (datetime.strptime(today, "%Y-%m-%d") - prev).days
+                    if delta == 1:
+                        streak += 1
+                    elif delta > 1:
+                        streak = 1
+                except ValueError:
+                    streak = 1
+            else:
+                streak = 1
+            c.execute("UPDATE daily_boxes SET last_claim_date=?, streak=?, last_claim_at=? WHERE user_id=?",
+                      (today, streak, now_iso(), uid))
+        else:
+            c.execute("INSERT INTO daily_boxes(user_id,last_claim_date,streak,last_claim_at) VALUES(?,?,?,?)",
+                      (uid, today, 1, now_iso()))
+
+    log_game(uid, "daily_box", 0, reward_value if reward_type == "gram" else 0,
+             extra={"type": reward_type, "value": reward_value})
+    return {"ok": True, "type": reward_type, "value": reward_value,
+            "balance": balance_of(uid)}
 
 # ---------- ЗАПУСК ----------
 async def run_api():
