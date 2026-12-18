@@ -1,6 +1,6 @@
 # ============================================================
 # GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP + РАССЫЛКА
-# main.py — v5 (полная версия)
+# main.py — v6 (полная версия с системой отзывов после вывода)
 # ============================================================
 
 import asyncio
@@ -79,7 +79,6 @@ DEFAULT_SETTINGS = {
     "text_promo": "🎟 <b>Промокоды</b>\n\n━━━━━━━━━━━━━━━\n\nВведите промокод ниже, чтобы получить бонус GRAM.\n\n📢 Следите за новыми промокодами здесь:\n{promo_channel}",
 }
 
-# Кнопки главного меню (редактируемые)
 DEFAULT_BUTTONS = {
     "btn_profile":       {"text": "👤 Профиль",            "enabled": 1, "photo": "", "caption": "", "cb": "m_profile"},
     "btn_buy":           {"text": "💎 Купить GRAM",         "enabled": 1, "photo": "", "caption": "", "cb": "m_buy"},
@@ -111,6 +110,14 @@ def init_db():
         );
         CREATE TABLE IF NOT EXISTS reviews (
             id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT, created_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS withdraw_reviews (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER, username TEXT, first_name TEXT,
+            rating INTEGER, text TEXT,
+            withdraw_gram REAL, withdraw_amount REAL,
+            request_number TEXT,
+            created_at TEXT
         );
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
         CREATE TABLE IF NOT EXISTS admins (user_id INTEGER PRIMARY KEY);
@@ -445,7 +452,34 @@ def set_menu_button_field(key, field, value):
     with db() as c:
         c.execute(f"UPDATE menu_buttons SET {field}=? WHERE key=?", (value, key))
 
-# ---------- КЕЙСЫ (воздух заменён минималками) ----------
+# ---------- ОТЗЫВЫ ПОСЛЕ ВЫВОДА ----------
+def create_withdraw_review(uid, username, first_name, rating, text, withdraw_gram, withdraw_amount, request_number):
+    with db() as c:
+        c.execute(
+            "INSERT INTO withdraw_reviews(user_id,username,first_name,rating,text,withdraw_gram,withdraw_amount,request_number,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+            (uid, username or "", first_name or "", rating, text or "", withdraw_gram, withdraw_amount, request_number, now_iso()))
+        return c.execute("SELECT last_insert_rowid() r").fetchone()["r"]
+
+def get_withdraw_reviews(limit=50):
+    with db() as c:
+        return c.execute("SELECT * FROM withdraw_reviews ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+
+def get_withdraw_review_by_id(rid):
+    with db() as c:
+        return c.execute("SELECT * FROM withdraw_reviews WHERE id=?", (rid,)).fetchone()
+
+def delete_withdraw_review(rid):
+    with db() as c:
+        cur = c.execute("DELETE FROM withdraw_reviews WHERE id=?", (rid,))
+        return cur.rowcount
+
+def list_all_reviews_for_admin(limit=30):
+    with db() as c:
+        rows = c.execute("SELECT * FROM withdraw_reviews ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        old = c.execute("SELECT * FROM reviews ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return rows, old
+
+# ---------- КЕЙСЫ ----------
 CASES = [
     {"id": "c005", "name": "Копейка",    "price": 0.05, "emoji": "🪙", "color": "#64748b",
      "drops": [(60, 0.02), (20, 0.03), (13, 0.05), (6, 0.10), (1, 0.25)]},
@@ -540,6 +574,10 @@ awaiting_promo_input = set()
 admin_state = {}
 in_admin_panel = set()
 broadcast_state = {}
+
+# Система отзывов после вывода
+review_state = {}       # uid -> {"step", "rating", "text", "request_number", "withdraw_gram", "withdraw_amount", "username", "first_name", "msg_id"}
+review_browse = {}      # uid -> {"index": int, "list": [ids]}
 
 # ---------- КЛАВИАТУРЫ ----------
 def main_menu_ikb():
@@ -661,6 +699,35 @@ def admin_promo_ikb():
         [InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")],
     ])
 
+# ---------- КЛАВИАТУРЫ ОТЗЫВОВ ----------
+def review_stars_ikb(current_rating=None):
+    stars = []
+    for i in range(1, 6):
+        label = "⭐" * i
+        if current_rating and i == current_rating:
+            label = f"✅ {label}"
+        stars.append(InlineKeyboardButton(text=label, callback_data=f"rev_rate:{i}"))
+    return InlineKeyboardMarkup(inline_keyboard=[
+        stars,
+        [InlineKeyboardButton(text="❌ Пропустить", callback_data="rev_skip_rate")],
+    ])
+
+def review_text_ikb(current_text=None):
+    rows = []
+    if current_text:
+        rows.append([InlineKeyboardButton(text="✏️ Изменить текст", callback_data="rev_edit_text")])
+    rows.append([InlineKeyboardButton(text="⏭ Пропустить", callback_data="rev_skip_text")])
+    rows.append([InlineKeyboardButton(text="⬅️ Назад к оценке", callback_data="rev_back_to_rating")])
+    rows.append([InlineKeyboardButton(text="✅ Отправить отзыв", callback_data="rev_send")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+def review_confirm_ikb():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✏️ Изменить оценку", callback_data="rev_back_to_rating")],
+        [InlineKeyboardButton(text="✏️ Изменить текст", callback_data="rev_edit_text")],
+        [InlineKeyboardButton(text="✅ Отправить отзыв", callback_data="rev_send")],
+    ])
+
 # ---------- ДОСТУП ----------
 def get_access(uid):
     with db() as c:
@@ -710,6 +777,7 @@ async def cmd_start(m: Message):
     awaiting_withdraw_reqs.pop(uid, None)
     awaiting_receipt_draft.pop(uid, None)
     awaiting_promo_input.discard(uid)
+    review_state.pop(uid, None)
     await m.answer(get_setting("text_welcome", DEFAULT_SETTINGS["text_welcome"]), reply_markup=ReplyKeyboardRemove())
     await m.answer("🏠 <b>Главное меню</b>\n\nВыберите нужный раздел 👇", reply_markup=main_menu_ikb())
 
@@ -721,6 +789,7 @@ async def c_menu(c: CallbackQuery):
     awaiting_receipt_draft.pop(uid, None)
     awaiting_promo_input.discard(uid)
     admin_state.pop(uid, None)
+    review_state.pop(uid, None)
     await c.message.edit_text("🏠 <b>Главное меню</b>\n\nВыберите нужный раздел 👇", reply_markup=main_menu_ikb())
     await c.answer()
 
@@ -925,15 +994,67 @@ async def c_withdraw(c: CallbackQuery):
         reply_markup=back_ikb())
     await c.answer()
 
-# ---------- ОТЗЫВЫ / КАНАЛ / ПОДДЕРЖКА ----------
+# ---------- ОТЗЫВЫ (КЛИЕНТ) ----------
+def format_review_card(rv, idx=None, total=None):
+    stars = "⭐" * (rv["rating"] or 0) + "☆" * (5 - (rv["rating"] or 0))
+    header = ""
+    if idx is not None and total is not None:
+        header = f"📝 <b>Отзыв {idx} из {total}</b>\n━━━━━━━━━━━━━━━\n\n"
+    text = (f"{header}"
+            f"{stars} <b>{rv['rating'] or 0}/5</b>\n\n"
+            f"💬 <i>{rv['text'] or 'Без текста'}</i>\n\n"
+            f"━━━━━━━━━━━━━━━\n"
+            f"👤 @{rv['username'] or '—'}\n"
+            f"📅 {rv['created_at'][:16]}\n"
+            f"💎 Выведено: <b>{rv['withdraw_gram']:.2f} GRAM</b> ({rv['withdraw_amount']:.2f} RUB)")
+    return text
+
+def review_browse_ikb(idx, total):
+    rows = []
+    nav = []
+    if idx > 0:
+        nav.append(InlineKeyboardButton(text="⬅️ Предыдущий", callback_data=f"rev_browse:{idx-1}"))
+    if idx < total - 1:
+        nav.append(InlineKeyboardButton(text="▶️ Следующий", callback_data=f"rev_browse:{idx+1}"))
+    if nav:
+        rows.append(nav)
+    rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="m_back"),
+                 InlineKeyboardButton(text="🏠 Главное меню", callback_data="m_menu")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
 @dp.callback_query(F.data == "m_reviews")
 async def c_reviews(c: CallbackQuery):
-    with db() as conn:
-        rows = conn.execute("SELECT text FROM reviews ORDER BY id DESC LIMIT 20").fetchall()
-    text = "⭐ <b>Отзывы</b>\n\nПока отзывов нет." if not rows else "⭐ <b>Отзывы</b>\n" + "━━━━━━━━━━━━━━━\n\n" + "\n\n".join(f"💬 {r['text']}" for r in rows)
-    await c.message.edit_text(text, reply_markup=back_ikb())
+    uid = c.from_user.id
+    reviews = get_withdraw_reviews(100)
+    if not reviews:
+        text = "⭐ <b>Отзывы</b>\n\n━━━━━━━━━━━━━━━\n\nПока отзывов нет. Станьте первым!"
+        await c.message.edit_text(text, reply_markup=back_ikb())
+        await c.answer()
+        return
+    review_browse[uid] = {"index": 0}
+    rv = reviews[0]
+    text = format_review_card(rv, idx=1, total=len(reviews))
+    await c.message.edit_text(text, reply_markup=review_browse_ikb(0, len(reviews)))
     await c.answer()
 
+@dp.callback_query(F.data.startswith("rev_browse:"))
+async def c_rev_browse(c: CallbackQuery):
+    uid = c.from_user.id
+    idx = int(c.data.split(":", 1)[1])
+    reviews = get_withdraw_reviews(100)
+    if not reviews:
+        await c.message.edit_text("⭐ <b>Отзывы</b>\n\nПока отзывов нет.", reply_markup=back_ikb())
+        await c.answer()
+        return
+    if idx < 0: idx = 0
+    if idx >= len(reviews): idx = len(reviews) - 1
+    review_browse[uid] = {"index": idx}
+    rv = reviews[idx]
+    text = format_review_card(rv, idx=idx + 1, total=len(reviews))
+    await c.message.edit_text(text, reply_markup=review_browse_ikb(idx, len(reviews)))
+    await c.answer()
+
+# ---------- КАНАЛ / ПОДДЕРЖКА ----------
 @dp.callback_query(F.data == "m_channel")
 async def c_channel(c: CallbackQuery):
     ch = get_setting("channel", "")
@@ -1521,6 +1642,8 @@ async def a_req_ok(c: CallbackQuery):
     except Exception:
         pass
     await c.answer("Подтверждено")
+
+    # Уведомление клиенту
     if r["type"] == "withdraw":
         msg = f"✅ <b>Вывод подтверждён</b>\n\nЗаявка <code>{num}</code>\nСписано: <b>{r['gram']} GRAM</b>"
     else:
@@ -1530,27 +1653,163 @@ async def a_req_ok(c: CallbackQuery):
     except Exception:
         pass
 
-@dp.callback_query(F.data.startswith("req_no:"))
-async def a_req_no(c: CallbackQuery):
-    if not check_admin_cb(c):
-        await c.answer("⛔ Доступ запрещён", show_alert=True)
-        return
-    num = c.data.split(":", 1)[1]
-    r = get_request(num)
-    if not r or r["status"] in ("confirmed", "rejected", "expired"):
-        await c.answer("Заявка уже обработана", show_alert=True)
-        return
-    set_status(num, "rejected", admin_id=c.from_user.id)
-    log_admin_action(c.from_user.id, "reject_request", num, f"{r['type']} {r['gram']} GRAM")
+    # Если это вывод — просим оставить отзыв
+    if r["type"] == "withdraw":
+        await ask_for_review(r)
+
+# ---------- СИСТЕМА ОТЗЫВОВ ПОСЛЕ ВЫВОДА ----------
+async def ask_for_review(r):
+    uid = r["user_id"]
+    u = get_user(uid)
+    review_state[uid] = {
+        "step": "rating",
+        "rating": 0,
+        "text": "",
+        "request_number": r["number"],
+        "withdraw_gram": float(r["gram"]),
+        "withdraw_amount": float(r["amount"]),
+        "username": r["username"] or "",
+        "first_name": (u["first_name"] if u else "") or "",
+        "msg_id": None,
+    }
+    text = (f"🎉 <b>Вывод прошёл успешно!</b>\n"
+            f"━━━━━━━━━━━━━━━\n\n"
+            f"💎 Выведено: <b>{r['gram']} GRAM</b>\n"
+            f"💰 Сумма: <b>{r['amount']:.2f} RUB</b>\n"
+            f"🔖 Заявка: <code>{r['number']}</code>\n\n"
+            f"━━━━━━━━━━━━━━━\n\n"
+            f"⭐ <b>Оставьте отзыв о нашем сервисе</b>\n\n"
+            f"Оцените от 1 до 5 звёзд:")
     try:
-        await c.message.edit_reply_markup(reply_markup=req_view_ikb(num, False))
+        msg = await bot.send_message(uid, text, reply_markup=review_stars_ikb())
+        review_state[uid]["msg_id"] = msg.message_id
+    except Exception as e:
+        log.warning("Не удалось отправить запрос отзыва %s: %s", uid, e)
+
+@dp.callback_query(F.data.startswith("rev_rate:"))
+async def c_rev_rate(c: CallbackQuery):
+    uid = c.from_user.id
+    st = review_state.get(uid)
+    if not st:
+        await c.answer("Сессия отзыва истекла", show_alert=True)
+        return
+    rating = int(c.data.split(":", 1)[1])
+    st["rating"] = rating
+    st["step"] = "text"
+    text = (f"⭐ <b>Ваша оценка: {rating}/5</b>\n"
+            f"━━━━━━━━━━━━━━━\n\n"
+            f"✍️ <b>Напишите текст отзыва</b>\n\n"
+            f"Отправьте сообщение с отзывом или нажмите «⏭ Пропустить».\n\n"
+            f"Можно вернуться и изменить оценку.")
+    try:
+        await c.message.edit_text(text, reply_markup=review_text_ikb())
     except Exception:
         pass
-    await c.answer("Отклонено")
+    await c.answer(f"Оценка: {rating}/5")
+
+@dp.callback_query(F.data == "rev_skip_rate")
+async def c_rev_skip_rate(c: CallbackQuery):
+    uid = c.from_user.id
+    st = review_state.get(uid)
+    if not st:
+        await c.answer("Сессия отзыва истекла", show_alert=True)
+        return
+    st["rating"] = 0
+    st["step"] = "text"
+    text = (f"⏭ <b>Оценка пропущена</b>\n"
+            f"━━━━━━━━━━━━━━━\n\n"
+            f"✍️ <b>Напишите текст отзыва</b>\n\n"
+            f"Отправьте сообщение с отзывом или нажмите «⏭ Пропустить».")
     try:
-        await bot.send_message(r["user_id"], f"❌ <b>Заявка отклонена</b>\n\nНомер: <code>{num}</code>")
+        await c.message.edit_text(text, reply_markup=review_text_ikb())
     except Exception:
         pass
+    await c.answer()
+
+@dp.callback_query(F.data == "rev_back_to_rating")
+async def c_rev_back_to_rating(c: CallbackQuery):
+    uid = c.from_user.id
+    st = review_state.get(uid)
+    if not st:
+        await c.answer("Сессия отзыва истекла", show_alert=True)
+        return
+    st["step"] = "rating"
+    rating_line = ""
+    if st["rating"]:
+        rating_line = f"Текущая оценка: <b>{st['rating']}/5</b>\n\n"
+    text = (f"⭐ <b>Выберите оценку</b>\n"
+            f"━━━━━━━━━━━━━━━\n\n"
+            f"{rating_line}"
+            f"Оцените от 1 до 5 звёзд:")
+    try:
+        await c.message.edit_text(text, reply_markup=review_stars_ikb(st["rating"] or None))
+    except Exception:
+        pass
+    await c.answer()
+
+@dp.callback_query(F.data == "rev_edit_text")
+async def c_rev_edit_text(c: CallbackQuery):
+    uid = c.from_user.id
+    st = review_state.get(uid)
+    if not st:
+        await c.answer("Сессия отзыва истекла", show_alert=True)
+        return
+    st["step"] = "text"
+    text = (f"✏️ <b>Редактирование текста</b>\n"
+            f"━━━━━━━━━━━━━━━\n\n"
+            f"📝 Текущий текст:\n<i>{st['text'] or '— (пока пусто)'}</i>\n\n"
+            f"Отправьте новый текст отзыва одним сообщением.")
+    try:
+        await c.message.edit_text(text, reply_markup=review_text_ikb(st["text"]))
+    except Exception:
+        pass
+    await c.answer()
+
+@dp.callback_query(F.data == "rev_skip_text")
+async def c_rev_skip_text(c: CallbackQuery):
+    uid = c.from_user.id
+    st = review_state.get(uid)
+    if not st:
+        await c.answer("Сессия отзыва истекла", show_alert=True)
+        return
+    st["step"] = "confirm"
+    stars = "⭐" * (st["rating"] or 0) + "☆" * (5 - (st["rating"] or 0))
+    text = (f"📝 <b>Проверьте отзыв</b>\n"
+            f"━━━━━━━━━━━━━━━\n\n"
+            f"{stars} <b>{st['rating'] or 0}/5</b>\n\n"
+            f"💬 <i>{st['text'] or 'Без текста'}</i>\n\n"
+            f"━━━━━━━━━━━━━━━\n"
+            f"Выведено: <b>{st['withdraw_gram']:.2f} GRAM</b>\n"
+            f"📅 {now_iso()[:16]}\n\n"
+            f"Можно изменить оценку или текст перед отправкой.")
+    try:
+        await c.message.edit_text(text, reply_markup=review_confirm_ikb())
+    except Exception:
+        pass
+    await c.answer()
+
+@dp.callback_query(F.data == "rev_send")
+async def c_rev_send(c: CallbackQuery):
+    uid = c.from_user.id
+    st = review_state.get(uid)
+    if not st:
+        await c.answer("Сессия отзыва истекла", show_alert=True)
+        return
+    rid = create_withdraw_review(
+        uid, st["username"], st["first_name"],
+        st["rating"], st["text"],
+        st["withdraw_gram"], st["withdraw_amount"],
+        st["request_number"])
+    review_state.pop(uid, None)
+    text = (f"✅ <b>Спасибо за отзыв!</b>\n"
+            f"━━━━━━━━━━━━━━━\n\n"
+            f"Ваш отзыв <code>#{rid}</code> опубликован.\n"
+            f"Он появится в разделе «⭐ Отзывы».")
+    try:
+        await c.message.edit_text(text, reply_markup=back_to_menu_ikb())
+    except Exception:
+        pass
+    await c.answer("Отзыв отправлен 🎉")
 
 # ---------- АНАЛИТИКА ----------
 @dp.callback_query(F.data == "a_analytics")
@@ -1818,6 +2077,7 @@ async def a_stats(c: CallbackQuery):
         total_bal = conn.execute("SELECT COALESCE(SUM(balance),0) s FROM users").fetchone()["s"]
         promo_cnt = conn.execute("SELECT COUNT(*) c FROM promocodes").fetchone()["c"]
         promo_used = conn.execute("SELECT COUNT(*) c FROM promocode_uses").fetchone()["c"]
+        reviews_cnt = conn.execute("SELECT COUNT(*) c FROM withdraw_reviews").fetchone()["c"]
     text = (f"📊 <b>Статистика</b>\n"
             f"━━━━━━━━━━━━━━━\n\n"
             f"👥 Пользователей: <b>{tu}</b>\n"
@@ -1830,7 +2090,8 @@ async def a_stats(c: CallbackQuery):
             f"📅 За сегодня: <b>{td}</b>\n\n"
             f"📥 Пополнено: <b>{total_buy:.2f} GRAM</b>\n"
             f"📤 Выведено: <b>{total_wd:.2f} GRAM</b>\n\n"
-            f"🎟 Промокодов: <b>{promo_cnt}</b> | активаций: <b>{promo_used}</b>\n\n")
+            f"🎟 Промокодов: <b>{promo_cnt}</b> | активаций: <b>{promo_used}</b>\n"
+            f"⭐ Отзывов: <b>{reviews_cnt}</b>\n\n")
     if games:
         text += "🎮 <b>Игры:</b>\n"
         gmap = {"case": "🎁 Кейсы", "mines": "💣 Минёр", "upgrade": "📈 Апгрейдер",
@@ -1963,21 +2224,62 @@ async def a_text_edit(c: CallbackQuery):
     await c.message.edit_text(f"Текущий текст:\n\n{cur}{note}\n\nОтправьте новый текст:", reply_markup=admin_back_ikb())
     await c.answer()
 
+# ---------- ОТЗЫВЫ (АДМИН) ----------
 @dp.callback_query(F.data == "a_reviews")
 async def a_reviews(c: CallbackQuery):
     if not check_admin_cb(c):
         await c.answer("⛔ Доступ запрещён", show_alert=True)
         return
-    with db() as conn:
-        rows = conn.execute("SELECT id, text FROM reviews ORDER BY id DESC LIMIT 20").fetchall()
-    if not rows:
-        text = "⭐ Отзывов пока нет.\n\nОтправьте текст нового отзыва."
-    else:
-        text = ("⭐ <b>Отзывы</b>\n\n" + "\n".join(f"#{r['id']}: {r['text'][:80]}" for r in rows)
-                + "\n\nОтправьте новый отзыв или /del_review ID")
-    admin_state[c.from_user.id] = "review_add"
-    await c.message.edit_text(text, reply_markup=admin_back_ikb())
+    wd_reviews, old_reviews = list_all_reviews_for_admin(30)
+    if not wd_reviews and not old_reviews:
+        text = "⭐ <b>Отзывы</b>\n\nПока отзывов нет."
+        await c.message.edit_text(text, reply_markup=admin_back_ikb())
+        await c.answer()
+        return
+
+    lines = ["⭐ <b>Отзывы клиентов</b>\n",
+             "━━━━━━━━━━━━━━━\n"]
+    kb_rows = []
+
+    if wd_reviews:
+        lines.append("\n💎 <b>Отзывы после вывода:</b>\n")
+        for r in wd_reviews[:15]:
+            stars = "⭐" * (r["rating"] or 0)
+            lines.append(
+                f"#{r['id']} | {stars} ({r['rating'] or 0}/5) | @{r['username'] or '—'} | "
+                f"вывел {r['withdraw_gram']:.2f} GRAM | {r['created_at'][:16]}\n"
+                f"   💬 {r['text'][:60] if r['text'] else '— (без текста)'}"
+            )
+            kb_rows.append([InlineKeyboardButton(
+                text=f"🗑 Удалить #{r['id']} ({r['rating'] or 0}⭐ @{r['username'] or '—'})",
+                callback_data=f"rev_admin_del:{r['id']}")])
+
+    if old_reviews:
+        lines.append("\n📝 <b>Старые отзывы (из админки):</b>\n")
+        for r in old_reviews[:10]:
+            lines.append(f"#{r['id']}: {r['text'][:80]}")
+
+    lines.append("\n💡 Удалить вручную: /del_review ID (старые) или /del_wrev ID (новые)")
+
+    kb_rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")])
+    await c.message.edit_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_rows))
     await c.answer()
+
+@dp.callback_query(F.data.startswith("rev_admin_del:"))
+async def a_rev_admin_del(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    rid = int(c.data.split(":", 1)[1])
+    cnt = delete_withdraw_review(rid)
+    if cnt:
+        log_admin_action(c.from_user.id, "del_withdraw_review", rid, "")
+        await c.answer(f"🗑 Отзыв #{rid} удалён")
+    else:
+        await c.answer("Отзыв не найден", show_alert=True)
+    # Перерисуем список
+    c.data = "a_reviews"
+    await a_reviews(c)
 
 @dp.callback_query(F.data == "a_channel")
 async def a_channel(c: CallbackQuery):
@@ -2057,6 +2359,22 @@ async def cmd_del_review(m: Message):
     with db() as conn:
         cur = conn.execute("DELETE FROM reviews WHERE id=?", (rid,))
     if cur.rowcount:
+        await m.answer(f"✅ Старый отзыв #{rid} удалён.", reply_markup=admin_menu_ikb())
+    else:
+        await m.answer("Отзыв не найден.")
+
+@dp.message(Command("del_wrev"))
+async def cmd_del_wrev(m: Message):
+    if not is_admin(m.from_user.id):
+        return
+    parts = (m.text or "").split()
+    if len(parts) < 2 or not parts[1].isdigit():
+        await m.answer("Использование: /del_wrev ID")
+        return
+    rid = int(parts[1])
+    cnt = delete_withdraw_review(rid)
+    if cnt:
+        log_admin_action(m.from_user.id, "del_withdraw_review", rid, "")
         await m.answer(f"✅ Отзыв #{rid} удалён.", reply_markup=admin_menu_ikb())
     else:
         await m.answer("Отзыв не найден.")
@@ -2160,7 +2478,6 @@ async def bc_confirm_send(c: CallbackQuery):
 async def c_photo_router(m: Message):
     uid = m.from_user.id
 
-    # Админ: фото для кнопки меню
     st_admin = admin_state.get(uid)
     if is_admin(uid) and st_admin and st_admin.startswith("btn_photo:"):
         key = st_admin.split(":", 1)[1]
@@ -2171,7 +2488,6 @@ async def c_photo_router(m: Message):
         await m.answer(f"✅ Фото прикреплено к кнопке <code>{key}</code>", reply_markup=admin_menu_ikb())
         return
 
-    # Админ: фото в рассылку
     if is_admin(uid) and broadcast_state.get(uid, {}).get("stage") == "photo":
         file_id = m.photo[-1].file_id if m.photo else m.document.file_id
         broadcast_state[uid]["photo_id"] = file_id
@@ -2186,7 +2502,6 @@ async def c_photo_router(m: Message):
         )
         return
 
-    # Чек для черновика
     draft_id = awaiting_receipt_draft.pop(uid, None)
     if draft_id:
         d = get_draft(uid)
@@ -2247,7 +2562,24 @@ async def text_router(m: Message):
         )
         return
 
-    # 2) Ожидание реквизитов для вывода
+    # 2) Отзыв после вывода: ввод текста
+    st_rev = review_state.get(uid)
+    if st_rev and st_rev.get("step") == "text":
+        st_rev["text"] = text
+        st_rev["step"] = "confirm"
+        stars = "⭐" * (st_rev["rating"] or 0) + "☆" * (5 - (st_rev["rating"] or 0))
+        confirm_text = (f"📝 <b>Проверьте отзыв</b>\n"
+                        f"━━━━━━━━━━━━━━━\n\n"
+                        f"{stars} <b>{st_rev['rating'] or 0}/5</b>\n\n"
+                        f"💬 <i>{text}</i>\n\n"
+                        f"━━━━━━━━━━━━━━━\n"
+                        f"Выведено: <b>{st_rev['withdraw_gram']:.2f} GRAM</b>\n"
+                        f"📅 {now_iso()[:16]}\n\n"
+                        f"Можно изменить оценку или текст перед отправкой.")
+        await m.answer(confirm_text, reply_markup=review_confirm_ikb())
+        return
+
+    # 3) Ожидание реквизитов для вывода
     w_num = awaiting_withdraw_reqs.get(uid)
     if w_num:
         r = get_request(w_num)
@@ -2278,13 +2610,13 @@ async def text_router(m: Message):
             awaiting_withdraw_reqs.pop(uid, None)
         return
 
-    # 3) Промокод от клиента
+    # 4) Промокод от клиента
     if uid in awaiting_promo_input:
         awaiting_promo_input.discard(uid)
         await handle_promo_input(m, text)
         return
 
-    # 4) Пароль админа
+    # 5) Пароль админа
     state = admin_state.get(uid)
     if state == "await_password":
         locked_until = is_locked(uid)
@@ -2307,7 +2639,7 @@ async def text_router(m: Message):
                 await m.answer(f"❌ Неверный пароль. Осталось попыток: <b>{left}</b>.")
         return
 
-    # 5) Вводы в админке
+    # 6) Вводы в админке
     if is_admin(uid) and state:
         if state == "rate_rub":
             try:
@@ -2474,12 +2806,6 @@ async def text_router(m: Message):
             admin_state.pop(uid, None)
             await m.answer("✅ Текст сохранён.", reply_markup=admin_menu_ikb())
             return
-        if state == "review_add":
-            with db() as conn:
-                conn.execute("INSERT INTO reviews(text, created_at) VALUES(?, ?)", (text, now_iso()))
-            admin_state.pop(uid, None)
-            await m.answer("✅ Отзыв добавлен.", reply_markup=admin_menu_ikb())
-            return
         if state == "channel":
             set_setting("channel", text)
             admin_state.pop(uid, None)
@@ -2491,7 +2817,7 @@ async def text_router(m: Message):
             await m.answer("✅ Поддержка сохранена.", reply_markup=admin_menu_ikb())
             return
 
-    # 6) Клиентский ввод
+    # 7) Клиентский ввод
     mode = (pending_buy.get(uid) or {}).get("mode")
     if not mode:
         await m.answer(
@@ -2739,7 +3065,6 @@ async def api_upgrade_spin(request: Request):
                  extra={"chance": round(chance * 100, 2), "result": "lose"})
     return {"win": is_win, "chance": round(chance * 100, 2), "balance": balance_of(uid)}
 
-# ---------- ОРЁЛ/РЕШКА (с анти-разорением) ----------
 @app.post("/api/coin/toss")
 async def api_coin_toss(request: Request):
     data = await request.json()
@@ -2792,7 +3117,6 @@ async def api_coin_toss(request: Request):
             "payout": payout, "balance": balance_of(uid),
             "chance": round(p_player * 100, 2)}
 
-# ---------- ЛАКИ-ДАЙС (с анти-разорением) ----------
 @app.post("/api/dice/roll")
 async def api_dice_roll(request: Request):
     data = await request.json()
@@ -2862,7 +3186,6 @@ async def api_dice_roll(request: Request):
             "balance": balance_of(uid), "mode": mode, "target": target,
             "chance": round(p * 100, 2)}
 
-# ---------- ЕЖЕДНЕВНЫЕ БОКСЫ ----------
 @app.post("/api/daily/status")
 async def api_daily_status(request: Request):
     data = await request.json()
