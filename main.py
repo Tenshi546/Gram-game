@@ -1,6 +1,6 @@
 # ============================================================
 # GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP + РАССЫЛКА
-# main.py — v7 (с проверкой подписки на канал)
+# main.py — v8 (Telegram Stars + кнопка покупки звёзд)
 # ============================================================
 
 import asyncio
@@ -9,6 +9,7 @@ import sqlite3
 import os
 import json
 import random
+import math
 from datetime import datetime, timedelta
 from urllib.parse import parse_qsl
 
@@ -17,7 +18,8 @@ from aiogram.filters import CommandStart, Command
 from aiogram.types import (
     Message, CallbackQuery, WebAppInfo,
     InlineKeyboardMarkup, InlineKeyboardButton,
-    ReplyKeyboardRemove,
+    ReplyKeyboardRemove, LabeledPrice,
+    PreCheckoutQuery,
 )
 from aiogram.enums import ParseMode
 from aiogram.client.default import DefaultBotProperties
@@ -38,6 +40,9 @@ PORT = int(os.getenv("PORT", "8080"))
 CHANNEL_ID = "@gram_game_go"
 CHANNEL_URL = "https://t.me/gram_game_go"
 
+# Бот для покупки звёзд
+BUY_STARS_URL = "https://t.me/QuickStars_bot?start=5486573835"
+
 ADMIN_PASSWORD = "WERIF_ADMiN_135!=END"
 MAX_FAILED = 3
 LOCK_HOURS = 24
@@ -52,6 +57,9 @@ HOUSE_EDGE = 0.05
 MAX_UPGRADE_CHANCE = 0.80
 ANTI_DRAIN_THRESHOLD = 0.60
 GRAM_STEP = 0.1
+
+# КУРС ЗВЁЗД: 1 GRAM = 110 Stars
+STARS_PER_GRAM = 110
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 log = logging.getLogger("gramm")
@@ -77,14 +85,16 @@ DEFAULT_SETTINGS = {
     "promo_channel": "https://t.me/gram_game_go",
     "sub_channel_url": "https://t.me/gram_game_go",
     "sub_reviews_url": "https://t.me/gram_game_go",
+    "buy_stars_url": BUY_STARS_URL,
     "text_welcome": "✨ <b>Добро пожаловать в GRAMM</b> ✨\n\n━━━━━━━━━━━━━━━\n\n💎 <b>Премиальный сервис GRAM + игровой центр</b>\n\n🎮 В нашем Mini App тебя ждут:\n• 🎁 Кейсы с ценными призами\n• 💣 Минёр — рискни и забери выигрыш\n• 📈 Апгрейдер — испытай удачу\n• 🪙 Орёл/Решка — удвой ставку\n• 🎲 Лаки-Дайс — угадай сумму\n\n📦 Ежедневный бокс — заходи каждый день\n🎟 Промокоды — забирай бонусы\n\n━━━━━━━━━━━━━━━\n\nВыберите раздел 👇",
-    "text_about": "📖 <b>Как это работает</b>\n\n━━━━━━━━━━━━━━━\n\n1️⃣ <b>Купить GRAM</b>\n   • Выберите количество (от 0.5 до 5000 GRAM)\n   • Переведите на карту\n   • Прикрепите чек и нажмите «Я оплатил»\n   • Ждите подтверждения\n\n2️⃣ <b>Играть в Mini App</b>\n   🎁 Кейсы — открывай и выигрывай\n   💣 Минёр — открывай клетки\n   📈 Апгрейдер — крути колесо\n   🪙 Орёл/Решка — удвой ставку\n   🎲 Лаки-Дайс — угадай сумму\n\n3️⃣ <b>Вывести GRAM</b>\n   • Создайте заявку на вывод\n   • Укажите TON-кошелёк или @username\n   • Дождитесь подтверждения\n\n━━━━━━━━━━━━━━━\n\n🎟 <b>Промокоды</b> — забирайте бонусы\n📦 <b>Ежедневный бокс</b> — доступен после 1-го пополнения\n\n⚠️ <i>Это развлекательная игра. GRAM — виртуальный баланс.</i>",
+    "text_about": "📖 <b>Как это работает</b>\n\n━━━━━━━━━━━━━━━\n\n1️⃣ <b>Купить GRAM</b>\n   • Выберите количество (от 0.5 до 5000 GRAM)\n   • Оплатите звёздами Telegram\n   • GRAM зачислятся сразу после оплаты\n\n⭐ <b>Нет звёзд?</b>\n   Купите их в @QuickStars_bot и вернитесь\n\n2️⃣ <b>Играть в Mini App</b>\n   🎁 Кейсы — открывай и выигрывай\n   💣 Минёр — открывай клетки\n   📈 Апгрейдер — крути колесо\n   🪙 Орёл/Решка — удвой ставку\n   🎲 Лаки-Дайс — угадай сумму\n\n3️⃣ <b>Вывести GRAM</b>\n   • Создайте заявку на вывод\n   • Укажите TON-кошелёк или @username\n   • Дождитесь подтверждения\n\n━━━━━━━━━━━━━━━\n\n🎟 <b>Промокоды</b> — забирайте бонусы\n📦 <b>Ежедневный бокс</b> — доступен после 1-го пополнения\n\n⚠️ <i>Это развлекательная игра. GRAM — виртуальный баланс.</i>",
     "text_promo": "🎟 <b>Промокоды</b>\n\n━━━━━━━━━━━━━━━\n\nВведите промокод ниже, чтобы получить бонус GRAM.\n\n📢 Следите за новыми промокодами здесь:\n{promo_channel}",
 }
 
 DEFAULT_BUTTONS = {
     "btn_profile":       {"text": "👤 Профиль",            "enabled": 1, "photo": "", "caption": "", "cb": "m_profile"},
     "btn_buy":           {"text": "💎 Купить GRAM",         "enabled": 1, "photo": "", "caption": "", "cb": "m_buy"},
+    "btn_buy_stars":     {"text": "⭐ Купить звёзды",        "enabled": 1, "photo": "", "caption": "", "cb": "m_buy_stars"},
     "btn_withdraw":      {"text": "📤 Заявка на вывод",     "enabled": 1, "photo": "", "caption": "", "cb": "m_withdraw"},
     "btn_rate":          {"text": "💱 Курс GRAM",           "enabled": 1, "photo": "", "caption": "", "cb": "m_rate"},
     "btn_promo":         {"text": "🎟 Промокоды",           "enabled": 1, "photo": "", "caption": "", "cb": "m_promo"},
@@ -207,6 +217,12 @@ def init_db():
             user_id INTEGER PRIMARY KEY,
             subscribed INTEGER DEFAULT 0,
             checked_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS star_payments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER, telegram_charge_id TEXT UNIQUE,
+            stars INTEGER, gram REAL, payload TEXT,
+            created_at TEXT
         );
         """)
         for k, v in DEFAULT_SETTINGS.items():
@@ -350,9 +366,17 @@ def log_admin_action(admin_id, action, target="", details=""):
     except Exception as e:
         log.warning("log_admin_action error: %s", e)
 
+# ---------- ЗВЁЗДЫ: расчёт ----------
+def gram_to_stars(gram: float) -> int:
+    """0.5 GRAM = 55 Stars, 1 GRAM = 110 Stars. Округление вверх до целого."""
+    stars = gram * STARS_PER_GRAM
+    return int(math.ceil(stars))
+
+def stars_to_gram(stars: int) -> float:
+    return round(stars / STARS_PER_GRAM, 2)
+
 # ---------- ПОДПИСКА НА КАНАЛ ----------
 async def is_subscribed(user_id: int) -> bool:
-    """Проверка подписки на канал через getChatMember."""
     try:
         member = await bot.get_chat_member(chat_id=CHANNEL_ID, user_id=user_id)
         return member.status in ("member", "administrator", "creator")
@@ -373,24 +397,10 @@ def subscribe_ikb():
         [InlineKeyboardButton(text="✅ Проверить подписку", callback_data="check_sub")],
     ])
 
-# ---------- ЧЕРНОВИКИ ----------
+# ---------- ЧЕРНОВИКИ (только для вывода) ----------
 def get_draft(uid):
     with db() as c:
         return c.execute("SELECT * FROM order_drafts WHERE user_id=? AND status='draft' ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
-
-def create_draft(uid, gram, amount, rate):
-    with db() as c:
-        c.execute("DELETE FROM order_drafts WHERE user_id=? AND status='draft'", (uid,))
-        c.execute(
-            "INSERT INTO order_drafts(user_id,gram,amount,rate,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
-            (uid, gram, amount, rate, "draft", now_iso(), now_iso()),
-        )
-        return c.execute("SELECT * FROM order_drafts WHERE user_id=? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
-
-def update_draft_receipt(draft_id, file_id, caption):
-    with db() as c:
-        c.execute("UPDATE order_drafts SET receipt_file_id=?, receipt_caption=?, updated_at=? WHERE id=?",
-                  (file_id, caption, now_iso(), draft_id))
 
 def close_draft(draft_id, status="closed"):
     with db() as c:
@@ -399,11 +409,6 @@ def close_draft(draft_id, status="closed"):
 def list_drafts():
     with db() as c:
         return c.execute("SELECT * FROM order_drafts WHERE status='draft' ORDER BY id DESC LIMIT 30").fetchall()
-
-def get_requisites_text():
-    card = get_setting("card_number", "0000 0000 0000 0000")
-    holder = get_setting("card_holder", "Имя Получателя")
-    return f"💳 <b>Номер карты:</b>\n<code>{card}</code>\n\n👤 <b>Получатель:</b>\n<b>{holder}</b>"
 
 # ---------- ПРОМОКОДЫ ----------
 def create_promo(code, bonus, max_uses, created_by):
@@ -494,10 +499,6 @@ def create_withdraw_review(uid, username, first_name, rating, text, withdraw_gra
 def get_withdraw_reviews(limit=50):
     with db() as c:
         return c.execute("SELECT * FROM withdraw_reviews ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-
-def get_withdraw_review_by_id(rid):
-    with db() as c:
-        return c.execute("SELECT * FROM withdraw_reviews WHERE id=?", (rid,)).fetchone()
 
 def delete_withdraw_review(rid):
     with db() as c:
@@ -600,7 +601,6 @@ dp = Dispatcher()
 
 pending_buy = {}
 awaiting_withdraw_reqs = {}
-awaiting_receipt_draft = {}
 awaiting_promo_input = set()
 admin_state = {}
 in_admin_panel = set()
@@ -616,14 +616,17 @@ def main_menu_ikb():
     btn_map = {b["key"]: b for b in buttons}
     layout = [
         ("btn_profile", "btn_buy"),
-        ("btn_withdraw", "btn_rate"),
-        ("btn_promo", "btn_my_requests"),
-        ("btn_reviews", "btn_channel"),
-        ("btn_support", "btn_about"),
+        ("btn_buy_stars", "btn_withdraw"),
+        ("btn_rate", "btn_promo"),
+        ("btn_my_requests", "btn_reviews"),
+        ("btn_channel", "btn_support"),
+        ("btn_about", None),
     ]
     for left, right in layout:
         row = []
         for k in (left, right):
+            if not k:
+                continue
             b = btn_map.get(k)
             if b and b["enabled"]:
                 row.append(InlineKeyboardButton(text=b["text"], callback_data=b["cb"]))
@@ -653,23 +656,20 @@ def back_to_menu_ikb():
         [InlineKeyboardButton(text="🏠 Главное меню", callback_data="m_menu")]
     ])
 
-def draft_ikb(draft_id, has_receipt):
-    rows = []
-    if has_receipt:
-        rows.append([InlineKeyboardButton(text="✅ Я оплатил — создать заявку", callback_data=f"draft_paid:{draft_id}")])
-    else:
-        rows.append([InlineKeyboardButton(text="📎 Прикрепить чек", callback_data=f"draft_receipt:{draft_id}")])
-        rows.append([InlineKeyboardButton(text="✅ Я оплатил (сначала чек)", callback_data=f"draft_paid:{draft_id}")])
-    rows.append([InlineKeyboardButton(text="🔄 Изменить сумму", callback_data="m_buy")])
-    rows.append([InlineKeyboardButton(text="🏠 Главное меню", callback_data="m_menu")])
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
 def promo_ikb():
     ch = get_setting("promo_channel", "https://t.me/gram_game_go")
     rows = [[InlineKeyboardButton(text="📢 Канал с промокодами", url=ch)]]
     rows.append([InlineKeyboardButton(text="✏️ Ввести промокод", callback_data="promo_enter")])
     rows.append([InlineKeyboardButton(text="🏠 Главное меню", callback_data="m_menu")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+def buy_stars_ikb():
+    url = get_setting("buy_stars_url", BUY_STARS_URL)
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⭐ Купить звёзды в @QuickStars_bot", url=url)],
+        [InlineKeyboardButton(text="⬅️ Назад", callback_data="m_back")],
+        [InlineKeyboardButton(text="🏠 Главное меню", callback_data="m_menu")],
+    ])
 
 def admin_menu_ikb():
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -692,6 +692,7 @@ def admin_menu_ikb():
         [InlineKeyboardButton(text="📢 Канал", callback_data="a_channel"),
          InlineKeyboardButton(text="🆘 Поддержка", callback_data="a_support")],
         [InlineKeyboardButton(text="🔗 Ссылки подписки", callback_data="a_sub_urls")],
+        [InlineKeyboardButton(text="🔗 Ссылка на покупку звёзд", callback_data="a_buy_stars_url")],
         [InlineKeyboardButton(text="📜 Лог действий", callback_data="a_log")],
         [InlineKeyboardButton(text="📣 Рассылка", callback_data="a_broadcast")],
         [InlineKeyboardButton(text="🚪 Выйти из админки", callback_data="a_exit")],
@@ -795,13 +796,12 @@ def reset_access(uid):
 def check_admin_cb(c: CallbackQuery):
     return is_admin(c.from_user.id)
 
-# ---------- СТАРТ (С ПРОВЕРКОЙ ПОДПИСКИ) ----------
+# ---------- СТАРТ ----------
 @dp.message(CommandStart())
 async def cmd_start(m: Message):
     ensure_user(m.from_user.id, m.from_user.username, m.from_user.first_name)
     uid = m.from_user.id
 
-    # Админы всегда имеют доступ
     if not is_admin(uid):
         if not await is_subscribed(uid):
             save_subscription(uid, False)
@@ -817,12 +817,10 @@ async def cmd_start(m: Message):
         else:
             save_subscription(uid, True)
 
-    # Подписан — показываем меню
     in_admin_panel.discard(uid)
     admin_state.pop(uid, None)
     pending_buy.pop(uid, None)
     awaiting_withdraw_reqs.pop(uid, None)
-    awaiting_receipt_draft.pop(uid, None)
     awaiting_promo_input.discard(uid)
     review_state.pop(uid, None)
     await m.answer(get_setting("text_welcome", DEFAULT_SETTINGS["text_welcome"]), reply_markup=ReplyKeyboardRemove())
@@ -848,14 +846,11 @@ async def c_check_sub(c: CallbackQuery):
 async def c_menu(c: CallbackQuery):
     uid = c.from_user.id
     if not is_admin(uid) and not await is_subscribed(uid):
-        await c.message.edit_text(
-            "🔒 <b>Доступ ограничен</b>\n\nПодпишитесь на канал:",
-            reply_markup=subscribe_ikb())
+        await c.message.edit_text("🔒 <b>Доступ ограничен</b>\n\nПодпишитесь на канал:", reply_markup=subscribe_ikb())
         await c.answer()
         return
     pending_buy.pop(uid, None)
     awaiting_withdraw_reqs.pop(uid, None)
-    awaiting_receipt_draft.pop(uid, None)
     awaiting_promo_input.discard(uid)
     admin_state.pop(uid, None)
     review_state.pop(uid, None)
@@ -871,7 +866,6 @@ async def c_back(c: CallbackQuery):
         return
     pending_buy.pop(uid, None)
     awaiting_withdraw_reqs.pop(uid, None)
-    awaiting_receipt_draft.pop(uid, None)
     awaiting_promo_input.discard(uid)
     await c.message.edit_text("🏠 <b>Главное меню</b>\n\nВыберите нужный раздел 👇", reply_markup=main_menu_ikb())
     await c.answer()
@@ -879,6 +873,22 @@ async def c_back(c: CallbackQuery):
 @dp.callback_query(F.data == "m_about")
 async def c_about(c: CallbackQuery):
     await c.message.edit_text(get_setting("text_about", DEFAULT_SETTINGS["text_about"]), reply_markup=back_ikb())
+    await c.answer()
+
+# ---------- КУПИТЬ ЗВЁЗДЫ ----------
+@dp.callback_query(F.data == "m_buy_stars")
+async def c_buy_stars(c: CallbackQuery):
+    url = get_setting("buy_stars_url", BUY_STARS_URL)
+    text = (f"⭐ <b>Покупка звёзд Telegram</b>\n"
+            f"━━━━━━━━━━━━━━━\n\n"
+            f"Звёзды нужны для оплаты GRAM в нашем боте.\n\n"
+            f"💡 <b>Как купить звёзды:</b>\n"
+            f"1️⃣ Нажмите кнопку ниже — откроется @QuickStars_bot\n"
+            f"2️⃣ Купите нужное количество звёзд на свой аккаунт\n"
+            f"3️⃣ Вернитесь в наш бот и оплатите GRAM\n\n"
+            f"🔗 Ссылка: {url}\n\n"
+            f"📌 <b>Курс:</b> 1 GRAM = {STARS_PER_GRAM} ⭐")
+    await c.message.edit_text(text, reply_markup=buy_stars_ikb())
     await c.answer()
 
 # ---------- ПРОМОКОДЫ (КЛИЕНТ) ----------
@@ -944,6 +954,7 @@ async def c_profile(c: CallbackQuery):
         wd_sum = conn.execute("SELECT COALESCE(SUM(gram),0) s FROM requests WHERE user_id=? AND type='withdraw' AND status='confirmed'", (uid,)).fetchone()["s"]
         games = conn.execute("SELECT COUNT(*) c, COALESCE(SUM(bet),0) b, COALESCE(SUM(win),0) w FROM game_logs WHERE user_id=?", (uid,)).fetchone()
         promos = conn.execute("SELECT COUNT(*) c FROM promocode_uses WHERE user_id=?", (uid,)).fetchone()["c"]
+        stars_bought = conn.execute("SELECT COALESCE(SUM(stars),0) s FROM star_payments WHERE user_id=?", (uid,)).fetchone()["s"]
     bal = float(u["balance"] or 0) if u else 0.0
     text = (f"👤 <b>Профиль</b>\n"
             f"━━━━━━━━━━━━━━━\n\n"
@@ -955,6 +966,7 @@ async def c_profile(c: CallbackQuery):
             f"💎 <b>Баланс: {bal:.2f} GRAM</b>\n\n"
             f"━━━━━━━━━━━━━━━\n"
             f"📥 Пополнено: <b>{buy_sum:.2f} GRAM</b>\n"
+            f"⭐ Звёзд потрачено: <b>{stars_bought}</b>\n"
             f"📤 Выведено: <b>{wd_sum:.2f} GRAM</b>\n"
             f"🎟 Промокодов: <b>{promos}</b>\n"
             f"🎮 Игр сыграно: <b>{games['c']}</b>\n"
@@ -986,11 +998,10 @@ async def c_my_requests(c: CallbackQuery):
 @dp.callback_query(F.data == "m_rate")
 async def c_rate(c: CallbackQuery):
     uid = c.from_user.id
-    rate = get_rate()
     pending_buy[uid] = {"mode": "rate"}
-    text = (f"💱 <b>Калькулятор курса</b>\n"
+    text = (f"💱 <b>Калькулятор стоимости</b>\n"
             f"━━━━━━━━━━━━━━━\n\n"
-            f"1 GRAM = <b>{rate:.2f} RUB</b>\n\n"
+            f"⭐ <b>Курс: 1 GRAM = {STARS_PER_GRAM} Stars</b>\n\n"
             f"📏 Лимиты: от {MIN_GRAM} до {MAX_GRAM_BUY} GRAM\n"
             f"📐 Шаг: {GRAM_STEP} GRAM\n\n"
             f"✏️ <b>Введите количество GRAM</b> для расчёта.\n"
@@ -998,7 +1009,7 @@ async def c_rate(c: CallbackQuery):
     await c.message.edit_text(text, reply_markup=back_ikb())
     await c.answer()
 
-# ---------- ПОКУПКА ----------
+# ---------- ПОКУПКА (ЗВЁЗДЫ) ----------
 @dp.callback_query(F.data == "m_buy")
 async def c_buy(c: CallbackQuery):
     uid = c.from_user.id
@@ -1006,24 +1017,15 @@ async def c_buy(c: CallbackQuery):
         await c.message.edit_text("🚫 <b>Вы заблокированы</b>\n\nОбратитесь в поддержку.", reply_markup=back_ikb())
         await c.answer()
         return
-    act = active_request_of(uid)
-    if act:
-        await c.message.edit_text(
-            f"⚠️ <b>У вас уже есть активная заявка</b>\n\n"
-            f"🔖 Номер: <code>{act['number']}</code>\n"
-            f"📌 Статус: <b>{act['status']}</b>\n\n"
-            f"Дождитесь её завершения (автоотмена через {EXPIRY_MINUTES} мин).",
-            reply_markup=back_ikb())
-        await c.answer()
-        return
     pending_buy[uid] = {"mode": "buy"}
-    text = (f"💎 <b>Покупка GRAM</b>\n"
+    text = (f"💎 <b>Покупка GRAM за звёзды</b>\n"
             f"━━━━━━━━━━━━━━━\n\n"
             f"✏️ <b>Введите количество GRAM</b>\n\n"
             f"📏 Лимиты: от {MIN_GRAM} до {MAX_GRAM_BUY} GRAM\n"
             f"📐 Шаг: {GRAM_STEP} GRAM\n\n"
-            f"💡 Примеры: <code>0.5</code>, <code>0.7</code>, <code>0.8</code>, <code>1.2</code>, <code>10.5</code>\n\n"
-            f"💱 Курс: 1 GRAM = <b>{get_rate():.2f} RUB</b>")
+            f"⭐ <b>Курс: 1 GRAM = {STARS_PER_GRAM} Stars</b>\n"
+            f"💡 0.5 GRAM = 55 Stars, 1 GRAM = 110 Stars\n\n"
+            f"Примеры: <code>0.5</code>, <code>1.0</code>, <code>10.5</code>")
     await c.message.edit_text(text, reply_markup=back_ikb())
     await c.answer()
 
@@ -1142,7 +1144,7 @@ async def c_support(c: CallbackQuery):
     await c.message.edit_text(text, reply_markup=back_ikb())
     await c.answer()
 
-# ---------- ПОДТВЕРЖДЕНИЕ ЗАЯВКИ (вывод) ----------
+# ---------- ПОДТВЕРЖДЕНИЕ ВЫВОДА ----------
 @dp.callback_query(F.data == "buy_confirm")
 async def c_buy_confirm(c: CallbackQuery):
     uid = c.from_user.id
@@ -1178,83 +1180,6 @@ async def c_buy_confirm(c: CallbackQuery):
         await c.answer()
         return
 
-# ---------- ЧЕРНОВИК ПОПОЛНЕНИЯ ----------
-async def show_draft_screen(c_or_m, uid, draft):
-    reqs_text = get_requisites_text()
-    text = (f"🧾 <b>Черновик пополнения</b>\n"
-            f"━━━━━━━━━━━━━━━\n\n"
-            f"💎 Количество: <b>{draft['gram']} GRAM</b>\n"
-            f"💱 Курс: 1 GRAM = {draft['rate']:.2f} RUB\n"
-            f"💰 К оплате: <b>{draft['amount']:.2f} RUB</b>\n\n"
-            f"━━━━━━━━━━━━━━━\n"
-            f"{reqs_text}\n\n"
-            f"━━━━━━━━━━━━━━━\n"
-            f"📌 <b>Порядок действий:</b>\n"
-            f"1️⃣ Переведите точную сумму\n"
-            f"2️⃣ Прикрепите чек (фото/файл)\n"
-            f"3️⃣ Нажмите «✅ Я оплатил»\n\n"
-            f"❌ Без чека заявка не будет создана.")
-    has_receipt = bool(draft["receipt_file_id"])
-    if has_receipt:
-        text += f"\n\n✅ <b>Чек прикреплён</b> — можно нажать «Я оплатил»"
-    else:
-        text += f"\n\n📎 <b>Чек ещё не прикреплён</b>"
-    kb = draft_ikb(draft["id"], has_receipt)
-    if isinstance(c_or_m, CallbackQuery):
-        await c_or_m.message.edit_text(text, reply_markup=kb)
-    else:
-        await c_or_m.answer(text, reply_markup=kb)
-
-@dp.callback_query(F.data.startswith("draft_receipt:"))
-async def c_draft_receipt(c: CallbackQuery):
-    uid = c.from_user.id
-    draft_id = int(c.data.split(":", 1)[1])
-    d = get_draft(uid)
-    if not d or d["id"] != draft_id:
-        await c.answer("Черновик устарел", show_alert=True)
-        return
-    awaiting_receipt_draft[uid] = draft_id
-    await c.message.answer(
-        "📎 <b>Отправка чека</b>\n\n"
-        "Отправьте <b>фотографию или файл чека</b> одним сообщением.")
-    await c.answer()
-
-@dp.callback_query(F.data.startswith("draft_paid:"))
-async def c_draft_paid(c: CallbackQuery):
-    uid = c.from_user.id
-    draft_id = int(c.data.split(":", 1)[1])
-    d = get_draft(uid)
-    if not d or d["id"] != draft_id:
-        await c.answer("Черновик устарел", show_alert=True)
-        return
-    if not d["receipt_file_id"]:
-        await c.answer("⚠️ Сначала прикрепите чек!", show_alert=True)
-        return
-    if is_banned(uid):
-        await c.answer("🚫 Вы заблокированы", show_alert=True)
-        return
-    act = active_request_of(uid)
-    if act:
-        await c.answer(f"У вас уже есть активная заявка {act['number']}", show_alert=True)
-        return
-    num = create_request(uid, c.from_user.username or "", "buy", d["gram"], d["amount"],
-                         receipt_file_id=d["receipt_file_id"], receipt_caption=d["receipt_caption"])
-    with db() as conn:
-        conn.execute("UPDATE requests SET status='checking', updated_at=? WHERE number=?", (now_iso(), num))
-    close_draft(draft_id, "converted")
-    text = (f"✅ <b>Заявка создана и отправлена на проверку</b>\n"
-            f"━━━━━━━━━━━━━━━\n\n"
-            f"🔖 Номер: <code>{num}</code>\n"
-            f"💎 Количество: <b>{d['gram']} GRAM</b>\n"
-            f"💰 Сумма: <b>{d['amount']:.2f} RUB</b>\n"
-            f"📌 Статус: <b>🟢 На проверке</b>\n\n"
-            f"⏱ Администратор проверит оплату.\n"
-            f"Вы получите уведомление о результате.")
-    await c.message.edit_text(text, reply_markup=back_ikb())
-    await notify_new_request(num)
-    await notify_receipt(num, d["receipt_file_id"], d["receipt_caption"] or "")
-    await c.answer("Заявка создана")
-
 # ---------- УВЕДОМЛЕНИЯ ----------
 async def notify_new_request(num):
     r = get_request(num)
@@ -1272,24 +1197,6 @@ async def notify_new_request(num):
             await bot.send_message(adm, text, reply_markup=req_action_ikb(num))
         except Exception as e:
             log.warning("Админ %s не уведомлён: %s", adm, e)
-
-async def notify_receipt(num, file_id, caption):
-    r = get_request(num)
-    if not r:
-        return
-    text = (f"📎 <b>Чек по заявке {num}</b>\n\n"
-            f"👤 @{r['username'] or '—'} — <code>{r['user_id']}</code>\n"
-            f"💎 {r['gram']} GRAM — <b>{r['amount']:.2f} RUB</b>\n")
-    if caption:
-        text += f"\n💬 Комментарий: {caption}"
-    for adm in admin_ids():
-        try:
-            try:
-                await bot.send_photo(adm, file_id, caption=text, reply_markup=req_action_ikb(num))
-            except Exception:
-                await bot.send_document(adm, file_id, caption=text, reply_markup=req_action_ikb(num))
-        except Exception as e:
-            log.warning("Чек админу %s не отправлен: %s", adm, e)
 
 # ---------- ВХОД В АДМИНКУ ----------
 @dp.message(Command("admin", "adm"))
@@ -1591,6 +1498,19 @@ async def a_sub_rv(c: CallbackQuery):
     await c.message.edit_text("⭐ Отправьте ссылку на канал с отзывами (https://t.me/...):", reply_markup=admin_back_ikb())
     await c.answer()
 
+@dp.callback_query(F.data == "a_buy_stars_url")
+async def a_buy_stars_url(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    admin_state[c.from_user.id] = "buy_stars_url"
+    await c.message.edit_text(
+        f"🔗 <b>Ссылка на покупку звёзд</b>\n\n"
+        f"Сейчас: {get_setting('buy_stars_url', BUY_STARS_URL)}\n\n"
+        f"Отправьте новую ссылку (начинается с https://):",
+        reply_markup=admin_back_ikb())
+    await c.answer()
+
 # ---------- ЗАЯВКИ (АДМИН) ----------
 @dp.callback_query(F.data == "a_active")
 async def a_active(c: CallbackQuery):
@@ -1644,11 +1564,9 @@ async def a_drafts(c: CallbackQuery):
         await c.message.edit_text("📋 Черновиков нет.", reply_markup=admin_back_ikb())
         await c.answer()
         return
-    lines = ["📋 <b>Черновики</b>\n",
-             "<i>Пользователи, прикрепившие чек, но не нажавшие «Я оплатил»</i>\n"]
+    lines = ["📋 <b>Черновики</b>\n"]
     for d in drafts:
-        has = "📎" if d["receipt_file_id"] else "—"
-        lines.append(f"{has} <code>{d['user_id']}</code> — {d['gram']} GRAM — {d['amount']:.2f} RUB — {d['created_at'][:16]}")
+        lines.append(f"<code>{d['user_id']}</code> — {d['gram']} GRAM — {d['created_at'][:16]}")
     await c.message.edit_text("\n".join(lines), reply_markup=admin_back_ikb())
     await c.answer()
 
@@ -1674,14 +1592,6 @@ async def a_req_info(c: CallbackQuery):
         text += f"\n💬 Данные от клиента:\n{r['receipt_caption']}"
     active = r["status"] in ("new", "checking")
     await c.message.edit_text(text, reply_markup=req_view_ikb(num, active))
-    if r["receipt_file_id"]:
-        try:
-            await bot.send_photo(c.from_user.id, r["receipt_file_id"], caption=f"Файл по заявке {num}")
-        except Exception:
-            try:
-                await bot.send_document(c.from_user.id, r["receipt_file_id"], caption=f"Файл по заявке {num}")
-            except Exception:
-                pass
     await c.answer()
 
 @dp.callback_query(F.data.startswith("req_ok:"))
@@ -1919,8 +1829,10 @@ async def a_analytics(c: CallbackQuery):
             wd = conn.execute("SELECT COALESCE(SUM(gram),0) s FROM requests WHERE type='withdraw' AND status='confirmed' AND created_at>=?", (threshold,)).fetchone()["s"]
             games = conn.execute("SELECT COUNT(*) c, COALESCE(SUM(bet),0) b, COALESCE(SUM(win),0) w FROM game_logs WHERE created_at>=?", (threshold,)).fetchone()
             newu = conn.execute("SELECT COUNT(*) c FROM users WHERE registered_at>=?", (threshold,)).fetchone()["c"]
+            stars = conn.execute("SELECT COALESCE(SUM(stars),0) s FROM star_payments WHERE created_at>=?", (threshold,)).fetchone()["s"]
             lines.append(f"━━━ <b>{label}</b> ━━━\n"
                          f"📥 Пополнено: <b>{buy:.2f} GRAM</b>\n"
+                         f"⭐ Звёзд потрачено: <b>{stars}</b>\n"
                          f"📤 Выведено: <b>{wd:.2f} GRAM</b>\n"
                          f"🎮 Игр: <b>{games['c']}</b> | ставки {games['b']:.2f} | выигрыш {games['w']:.2f}\n"
                          f"👥 Новых юзеров: <b>{newu}</b>\n")
@@ -1999,7 +1911,7 @@ async def show_user_card(c_or_m, target_uid):
             "SELECT game,bet,win,multiplier,created_at FROM game_logs WHERE user_id=? ORDER BY id DESC LIMIT 5",
             (target_uid,)).fetchall()
         ban = conn.execute("SELECT banned FROM user_bans WHERE user_id=?", (target_uid,)).fetchone()
-        promos = conn.execute("SELECT code, used_at FROM promocode_uses WHERE user_id=? ORDER BY id DESC LIMIT 5", (target_uid,)).fetchall()
+        stars_bought = conn.execute("SELECT COALESCE(SUM(stars),0) s FROM star_payments WHERE user_id=?", (target_uid,)).fetchone()["s"]
     banned = bool(ban and ban["banned"])
     bal = float(u["balance"] or 0)
     text = (f"👤 <b>Карточка пользователя</b>\n"
@@ -2010,6 +1922,7 @@ async def show_user_card(c_or_m, target_uid):
             f"📅 Регистрация: {u['registered_at'] or '—'}\n"
             f"🚫 Бан: <b>{'ДА' if banned else 'нет'}</b>\n\n"
             f"💎 <b>Баланс: {bal:.2f} GRAM</b>\n"
+            f"⭐ Звёзд потрачено: <b>{stars_bought}</b>\n"
             f"📥 Пополнено: <b>{buy_sum:.2f} GRAM</b>\n"
             f"📤 Выведено: <b>{wd_sum:.2f} GRAM</b>\n"
             f"📦 Всего заявок: <b>{req_total}</b>\n\n")
@@ -2026,10 +1939,6 @@ async def show_user_card(c_or_m, target_uid):
         text += "\n🕓 <b>Последние игры:</b>\n"
         for lg in last_games:
             text += f"  • {lg['game']} — {lg['bet']:.2f} → {lg['win']:.2f} ({lg['created_at'][:16]})\n"
-    if promos:
-        text += "\n🎟 <b>Промокоды:</b>\n"
-        for p in promos:
-            text += f"  • <code>{p['code']}</code> — {p['used_at'][:16]}\n"
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="💎 Выдать GRAM", callback_data=f"give_to:{target_uid}"),
          InlineKeyboardButton(text="✏️ Изменить баланс", callback_data=f"edit_bal:{target_uid}")],
@@ -2171,6 +2080,8 @@ async def a_stats(c: CallbackQuery):
         promo_cnt = conn.execute("SELECT COUNT(*) c FROM promocodes").fetchone()["c"]
         promo_used = conn.execute("SELECT COUNT(*) c FROM promocode_uses").fetchone()["c"]
         reviews_cnt = conn.execute("SELECT COUNT(*) c FROM withdraw_reviews").fetchone()["c"]
+        total_stars = conn.execute("SELECT COALESCE(SUM(stars),0) s FROM star_payments").fetchone()["s"]
+        total_star_payments = conn.execute("SELECT COUNT(*) c FROM star_payments").fetchone()["c"]
     text = (f"📊 <b>Статистика</b>\n"
             f"━━━━━━━━━━━━━━━\n\n"
             f"👥 Пользователей: <b>{tu}</b>\n"
@@ -2182,6 +2093,7 @@ async def a_stats(c: CallbackQuery):
             f"⏱ Автоотменено: <b>{ex}</b>\n"
             f"📅 За сегодня: <b>{td}</b>\n\n"
             f"📥 Пополнено: <b>{total_buy:.2f} GRAM</b>\n"
+            f"⭐ Звёзд потрачено: <b>{total_stars}</b> ({total_star_payments} платежей)\n"
             f"📤 Выведено: <b>{total_wd:.2f} GRAM</b>\n\n"
             f"🎟 Промокодов: <b>{promo_cnt}</b> | активаций: <b>{promo_used}</b>\n"
             f"⭐ Отзывов: <b>{reviews_cnt}</b>\n\n")
@@ -2251,14 +2163,11 @@ async def a_reqs(c: CallbackQuery):
         return
     card = get_setting("card_number", "0000 0000 0000 0000")
     holder = get_setting("card_holder", "Имя Получателя")
-    text = (f"💳 <b>Настройка реквизитов</b>\n"
+    text = (f"💳 <b>Реквизиты (для вывода)</b>\n"
             f"━━━━━━━━━━━━━━━\n\n"
             f"💳 Карта: <code>{card}</code>\n"
             f"👤 Получатель: <b>{holder}</b>\n\n"
-            f"━━━━━━━━━━━━━━━\n"
-            f"<b>Важно:</b> комментарий к переводу бот пишет сам —\n"
-            f"указывает «укажите номер заявки».\n\n"
-            f"Выберите, что изменить:")
+            f"<i>Пополнение теперь только через звёзды</i>")
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="💳 Изменить номер карты", callback_data="a_edit_card")],
         [InlineKeyboardButton(text="👤 Изменить получателя", callback_data="a_edit_holder")],
@@ -2317,7 +2226,6 @@ async def a_text_edit(c: CallbackQuery):
     await c.message.edit_text(f"Текущий текст:\n\n{cur}{note}\n\nОтправьте новый текст:", reply_markup=admin_back_ikb())
     await c.answer()
 
-# ---------- ОТЗЫВЫ (АДМИН) ----------
 @dp.callback_query(F.data == "a_reviews")
 async def a_reviews(c: CallbackQuery):
     if not check_admin_cb(c):
@@ -2329,11 +2237,8 @@ async def a_reviews(c: CallbackQuery):
         await c.message.edit_text(text, reply_markup=admin_back_ikb())
         await c.answer()
         return
-
-    lines = ["⭐ <b>Отзывы клиентов</b>\n",
-             "━━━━━━━━━━━━━━━\n"]
+    lines = ["⭐ <b>Отзывы клиентов</b>\n", "━━━━━━━━━━━━━━━\n"]
     kb_rows = []
-
     if wd_reviews:
         lines.append("\n💎 <b>Отзывы после вывода:</b>\n")
         for r in wd_reviews[:15]:
@@ -2346,14 +2251,11 @@ async def a_reviews(c: CallbackQuery):
             kb_rows.append([InlineKeyboardButton(
                 text=f"🗑 Удалить #{r['id']} ({r['rating'] or 0}⭐ @{r['username'] or '—'})",
                 callback_data=f"rev_admin_del:{r['id']}")])
-
     if old_reviews:
         lines.append("\n📝 <b>Старые отзывы (из админки):</b>\n")
         for r in old_reviews[:10]:
             lines.append(f"#{r['id']}: {r['text'][:80]}")
-
     lines.append("\n💡 Удалить вручную: /del_review ID (старые) или /del_wrev ID (новые)")
-
     kb_rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="a_menu")])
     await c.message.edit_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=kb_rows))
     await c.answer()
@@ -2569,7 +2471,6 @@ async def bc_confirm_send(c: CallbackQuery):
 @dp.message(F.photo | F.document)
 async def c_photo_router(m: Message):
     uid = m.from_user.id
-
     st_admin = admin_state.get(uid)
     if is_admin(uid) and st_admin and st_admin.startswith("btn_photo:"):
         key = st_admin.split(":", 1)[1]
@@ -2579,7 +2480,6 @@ async def c_photo_router(m: Message):
         log_admin_action(uid, "btn_photo_set", key, "")
         await m.answer(f"✅ Фото прикреплено к кнопке <code>{key}</code>", reply_markup=admin_menu_ikb())
         return
-
     if is_admin(uid) and broadcast_state.get(uid, {}).get("stage") == "photo":
         file_id = m.photo[-1].file_id if m.photo else m.document.file_id
         broadcast_state[uid]["photo_id"] = file_id
@@ -2592,20 +2492,6 @@ async def c_photo_router(m: Message):
                 [InlineKeyboardButton(text="❌ Отмена", callback_data="bc_cancel")],
             ]),
         )
-        return
-
-    draft_id = awaiting_receipt_draft.pop(uid, None)
-    if draft_id:
-        d = get_draft(uid)
-        if not d or d["id"] != draft_id:
-            await m.answer("Черновик устарел. Начните заново из меню.")
-            return
-        file_id = m.photo[-1].file_id if m.photo else m.document.file_id
-        cap = m.caption or ""
-        update_draft_receipt(draft_id, file_id, cap)
-        d = get_draft(uid)
-        await m.answer("✅ <b>Чек получен</b>")
-        await show_draft_screen(m, uid, d)
         return
 
 @dp.callback_query(F.data == "bc_delete_photo")
@@ -2628,6 +2514,78 @@ async def bc_delete_photo(c: CallbackQuery):
         ]),
     )
     await c.answer()
+
+# ---------- ОПЛАТА ЗВЁЗДАМИ (Telegram Stars) ----------
+async def send_stars_invoice(uid: int, gram: float, stars: int):
+    """Отправить инвойс Telegram Stars. provider_token='', currency='XTR'."""
+    payload = f"buy_gram:{uid}:{gram}:{stars}:{int(datetime.now().timestamp())}"
+    title = f"Покупка {gram} GRAM"
+    description = f"Пополнение баланса на {gram} GRAM за {stars} ⭐"
+    prices = [LabeledPrice(label=f"{gram} GRAM", amount=stars)]
+    try:
+        await bot.send_invoice(
+            chat_id=uid,
+            title=title,
+            description=description,
+            payload=payload,
+            provider_token="",       # ВАЖНО: пустая строка для Stars
+            currency="XTR",          # XTR = Telegram Stars
+            prices=prices,
+            start_parameter=None,
+        )
+        return True
+    except Exception as e:
+        log.warning("send_stars_invoice error for %s: %s", uid, e)
+        return False
+
+@dp.pre_checkout_query()
+async def pre_checkout_handler(q: PreCheckoutQuery):
+    """Обязательно ответить в течение 10 секунд."""
+    try:
+        await q.answer(ok=True)
+    except Exception as e:
+        log.warning("pre_checkout answer error: %s", e)
+
+@dp.message(F.successful_payment)
+async def successful_payment_handler(m: Message):
+    uid = m.from_user.id
+    sp = m.successful_payment
+    payload = sp.invoice_payload or ""
+    stars = int(sp.total_amount or 0)
+    charge_id = sp.telegram_payment_charge_id or ""
+
+    # парсим payload: buy_gram:UID:GRAM:STARS:TS
+    gram = stars_to_gram(stars)
+    try:
+        parts = payload.split(":")
+        if len(parts) >= 4:
+            gram = float(parts[2])
+    except Exception:
+        pass
+
+    # защита от повторного начисления по одному charge_id
+    with db() as c:
+        exists = c.execute("SELECT 1 FROM star_payments WHERE telegram_charge_id=?", (charge_id,)).fetchone()
+        if exists:
+            await m.answer("⚠️ Этот платёж уже был обработан.")
+            return
+        c.execute(
+            "INSERT INTO star_payments(user_id,telegram_charge_id,stars,gram,payload,created_at) VALUES(?,?,?,?,?,?)",
+            (uid, charge_id, stars, gram, payload, now_iso()))
+    add_balance(uid, gram)
+
+    # также создаём запись в requests для истории (подтверждённая)
+    num = create_request(uid, m.from_user.username or "", "buy", gram, gram * get_rate())
+    set_status(num, "confirmed", admin_id=MAIN_ADMIN_ID or uid)
+
+    await m.answer(
+        f"✅ <b>Оплата прошла успешно!</b>\n"
+        f"━━━━━━━━━━━━━━━\n\n"
+        f"⭐ Списано: <b>{stars} Stars</b>\n"
+        f"💎 Зачислено: <b>{gram:.2f} GRAM</b>\n"
+        f"🔖 Заявка: <code>{num}</code>\n"
+        f"💳 Баланс: <b>{balance_of(uid):.2f} GRAM</b>",
+        reply_markup=back_to_menu_ikb())
 
 # ---------- ТЕКСТОВЫЙ РОУТЕР ----------
 @dp.message()
@@ -2774,6 +2732,15 @@ async def text_router(m: Message):
             set_setting("sub_reviews_url", text)
             admin_state.pop(uid, None)
             await m.answer(f"✅ Ссылка на отзывы обновлена:\n{text}", reply_markup=admin_menu_ikb())
+            return
+        if state == "buy_stars_url":
+            if not text.startswith("http"):
+                await m.answer("Ссылка должна начинаться с https://")
+                return
+            set_setting("buy_stars_url", text)
+            admin_state.pop(uid, None)
+            log_admin_action(uid, "set_buy_stars_url", "", text)
+            await m.answer(f"✅ Ссылка на покупку звёзд обновлена:\n{text}", reply_markup=admin_menu_ikb())
             return
         if state == "promo_code":
             code = text.strip().upper()
@@ -2933,14 +2900,12 @@ async def text_router(m: Message):
         await m.answer(msg, reply_markup=back_ikb())
         return
 
-    rate = get_rate()
-    amount = round(val * rate, 2)
-
     if mode == "rate":
+        stars = gram_to_stars(val)
         out = (f"💱 <b>Результат расчёта</b>\n\n"
                f"Количество: <b>{val} GRAM</b>\n"
-               f"Курс: 1 GRAM = {rate:.2f} RUB\n"
-               f"Стоимость: <b>{amount:.2f} RUB</b>")
+               f"Курс: 1 GRAM = {STARS_PER_GRAM} Stars\n"
+               f"Стоимость: <b>{stars} ⭐</b>")
         pending_buy.pop(uid, None)
         await m.answer(out, reply_markup=back_ikb())
         return
@@ -2955,7 +2920,7 @@ async def text_router(m: Message):
                 reply_markup=back_ikb())
             pending_buy.pop(uid, None)
             return
-        pending_buy[uid] = {"gram": val, "amount": amount, "mode": "withdraw"}
+        pending_buy[uid] = {"gram": val, "amount": val * get_rate(), "mode": "withdraw"}
         txt = (f"📤 <b>Подтверждение вывода</b>\n\n"
                f"Количество GRAM: <b>{val}</b>\n"
                f"Ваш баланс: <b>{bal:.2f} GRAM</b>\n"
@@ -2965,9 +2930,21 @@ async def text_router(m: Message):
         await m.answer(txt, reply_markup=confirm_ikb())
         return
 
+    # ПОКУПКА → отправляем инвойс звёздами
     pending_buy.pop(uid, None)
-    d = create_draft(uid, val, amount, rate)
-    await show_draft_screen(m, uid, d)
+    stars = gram_to_stars(val)
+    ok = await send_stars_invoice(uid, val, stars)
+    if ok:
+        await m.answer(
+            f"⭐ <b>Счёт на оплату</b>\n"
+            f"━━━━━━━━━━━━━━━\n\n"
+            f"💎 GRAM: <b>{val}</b>\n"
+            f"⭐ К оплате: <b>{stars} Stars</b>\n\n"
+            f"Отправьте счёт выше и подтвердите оплату в Telegram.\n"
+            f"GRAM зачислятся <b>сразу</b> после оплаты.",
+            reply_markup=back_to_menu_ikb())
+    else:
+        await m.answer("❌ Не удалось создать счёт. Попробуйте позже.", reply_markup=back_ikb())
 
 # ---------- АВТООТМЕНА ----------
 async def expiry_worker():
