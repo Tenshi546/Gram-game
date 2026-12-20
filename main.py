@@ -1,6 +1,6 @@
 # ============================================================
 # GRAMM — БОТ + МАГАЗИН + АДМИНКА + MINI APP + РАССЫЛКА
-# main.py — v8 (Telegram Stars + кнопка покупки звёзд)
+# main.py — v9 (курс звёзд в админке + оплата одним сообщением)
 # ============================================================
 
 import asyncio
@@ -40,7 +40,6 @@ PORT = int(os.getenv("PORT", "8080"))
 CHANNEL_ID = "@gram_game_go"
 CHANNEL_URL = "https://t.me/gram_game_go"
 
-# Бот для покупки звёзд
 BUY_STARS_URL = "https://t.me/QuickStars_bot?start=5486573835"
 
 ADMIN_PASSWORD = "WERIF_ADMiN_135!=END"
@@ -58,8 +57,7 @@ MAX_UPGRADE_CHANCE = 0.80
 ANTI_DRAIN_THRESHOLD = 0.60
 GRAM_STEP = 0.1
 
-# КУРС ЗВЁЗД: 1 GRAM = 110 Stars
-STARS_PER_GRAM = 110
+STARS_PER_GRAM = 110  # дефолт, реальный курс — в settings.stars_per_gram
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 log = logging.getLogger("gramm")
@@ -78,6 +76,7 @@ def now_dt():
 
 DEFAULT_SETTINGS = {
     "rate_rub": "85",
+    "stars_per_gram": "110",
     "card_number": "0000 0000 0000 0000",
     "card_holder": "Имя Получателя",
     "channel": "",
@@ -367,13 +366,22 @@ def log_admin_action(admin_id, action, target="", details=""):
         log.warning("log_admin_action error: %s", e)
 
 # ---------- ЗВЁЗДЫ: расчёт ----------
+def get_stars_per_gram() -> int:
+    try:
+        v = int(float(get_setting("stars_per_gram", str(STARS_PER_GRAM))))
+        return v if v > 0 else STARS_PER_GRAM
+    except ValueError:
+        return STARS_PER_GRAM
+
 def gram_to_stars(gram: float) -> int:
-    """0.5 GRAM = 55 Stars, 1 GRAM = 110 Stars. Округление вверх до целого."""
-    stars = gram * STARS_PER_GRAM
+    stars = gram * get_stars_per_gram()
     return int(math.ceil(stars))
 
 def stars_to_gram(stars: int) -> float:
-    return round(stars / STARS_PER_GRAM, 2)
+    rate = get_stars_per_gram()
+    if rate <= 0:
+        return 0.0
+    return round(stars / rate, 2)
 
 # ---------- ПОДПИСКА НА КАНАЛ ----------
 async def is_subscribed(user_id: int) -> bool:
@@ -397,7 +405,7 @@ def subscribe_ikb():
         [InlineKeyboardButton(text="✅ Проверить подписку", callback_data="check_sub")],
     ])
 
-# ---------- ЧЕРНОВИКИ (только для вывода) ----------
+# ---------- ЧЕРНОВИКИ ----------
 def get_draft(uid):
     with db() as c:
         return c.execute("SELECT * FROM order_drafts WHERE user_id=? AND status='draft' ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
@@ -682,7 +690,7 @@ def admin_menu_ikb():
          InlineKeyboardButton(text="🏆 Топ игроков", callback_data="a_top")],
         [InlineKeyboardButton(text="🔍 Найти пользователя", callback_data="a_find_user")],
         [InlineKeyboardButton(text="💎 Выдать GRAM", callback_data="a_give_gram")],
-        [InlineKeyboardButton(text="💱 Курс RUB", callback_data="a_rate_rub"),
+        [InlineKeyboardButton(text="⭐ Курс звёзд", callback_data="a_rate_stars"),
          InlineKeyboardButton(text="💳 Реквизиты", callback_data="a_reqs")],
         [InlineKeyboardButton(text="🎟 Промокоды", callback_data="a_promo")],
         [InlineKeyboardButton(text="📝 Тексты", callback_data="a_texts"),
@@ -801,7 +809,6 @@ def check_admin_cb(c: CallbackQuery):
 async def cmd_start(m: Message):
     ensure_user(m.from_user.id, m.from_user.username, m.from_user.first_name)
     uid = m.from_user.id
-
     if not is_admin(uid):
         if not await is_subscribed(uid):
             save_subscription(uid, False)
@@ -816,7 +823,6 @@ async def cmd_start(m: Message):
             return
         else:
             save_subscription(uid, True)
-
     in_admin_panel.discard(uid)
     admin_state.pop(uid, None)
     pending_buy.pop(uid, None)
@@ -879,6 +885,7 @@ async def c_about(c: CallbackQuery):
 @dp.callback_query(F.data == "m_buy_stars")
 async def c_buy_stars(c: CallbackQuery):
     url = get_setting("buy_stars_url", BUY_STARS_URL)
+    rate = get_stars_per_gram()
     text = (f"⭐ <b>Покупка звёзд Telegram</b>\n"
             f"━━━━━━━━━━━━━━━\n\n"
             f"Звёзды нужны для оплаты GRAM в нашем боте.\n\n"
@@ -887,7 +894,7 @@ async def c_buy_stars(c: CallbackQuery):
             f"2️⃣ Купите нужное количество звёзд на свой аккаунт\n"
             f"3️⃣ Вернитесь в наш бот и оплатите GRAM\n\n"
             f"🔗 Ссылка: {url}\n\n"
-            f"📌 <b>Курс:</b> 1 GRAM = {STARS_PER_GRAM} ⭐")
+            f"📌 <b>Курс:</b> 1 GRAM = {rate} ⭐")
     await c.message.edit_text(text, reply_markup=buy_stars_ikb())
     await c.answer()
 
@@ -994,14 +1001,15 @@ async def c_my_requests(c: CallbackQuery):
     await c.message.edit_text(text, reply_markup=back_ikb())
     await c.answer()
 
-# ---------- КУРС ----------
+# ---------- КУРС (звёздный калькулятор) ----------
 @dp.callback_query(F.data == "m_rate")
 async def c_rate(c: CallbackQuery):
     uid = c.from_user.id
     pending_buy[uid] = {"mode": "rate"}
+    rate = get_stars_per_gram()
     text = (f"💱 <b>Калькулятор стоимости</b>\n"
             f"━━━━━━━━━━━━━━━\n\n"
-            f"⭐ <b>Курс: 1 GRAM = {STARS_PER_GRAM} Stars</b>\n\n"
+            f"⭐ <b>Курс: 1 GRAM = {rate} Stars</b>\n\n"
             f"📏 Лимиты: от {MIN_GRAM} до {MAX_GRAM_BUY} GRAM\n"
             f"📐 Шаг: {GRAM_STEP} GRAM\n\n"
             f"✏️ <b>Введите количество GRAM</b> для расчёта.\n"
@@ -1009,7 +1017,7 @@ async def c_rate(c: CallbackQuery):
     await c.message.edit_text(text, reply_markup=back_ikb())
     await c.answer()
 
-# ---------- ПОКУПКА (ЗВЁЗДЫ) ----------
+# ---------- ПОКУПКА ----------
 @dp.callback_query(F.data == "m_buy")
 async def c_buy(c: CallbackQuery):
     uid = c.from_user.id
@@ -1018,13 +1026,14 @@ async def c_buy(c: CallbackQuery):
         await c.answer()
         return
     pending_buy[uid] = {"mode": "buy"}
+    rate = get_stars_per_gram()
     text = (f"💎 <b>Покупка GRAM за звёзды</b>\n"
             f"━━━━━━━━━━━━━━━\n\n"
             f"✏️ <b>Введите количество GRAM</b>\n\n"
             f"📏 Лимиты: от {MIN_GRAM} до {MAX_GRAM_BUY} GRAM\n"
             f"📐 Шаг: {GRAM_STEP} GRAM\n\n"
-            f"⭐ <b>Курс: 1 GRAM = {STARS_PER_GRAM} Stars</b>\n"
-            f"💡 0.5 GRAM = 55 Stars, 1 GRAM = 110 Stars\n\n"
+            f"⭐ <b>Курс: 1 GRAM = {rate} Stars</b>\n"
+            f"💡 0.5 GRAM = {gram_to_stars(0.5)} Stars, 1 GRAM = {gram_to_stars(1.0)} Stars\n\n"
             f"Примеры: <code>0.5</code>, <code>1.0</code>, <code>10.5</code>")
     await c.message.edit_text(text, reply_markup=back_ikb())
     await c.answer()
@@ -1234,6 +1243,22 @@ async def a_exit(c: CallbackQuery):
     admin_state.pop(uid, None)
     await c.message.edit_text("🚪 Вы вышли из админ-панели.")
     await c.message.answer("🏠 <b>Главное меню</b>", reply_markup=main_menu_ikb())
+    await c.answer()
+
+# ---------- КУРС ЗВЁЗД (АДМИН) ----------
+@dp.callback_query(F.data == "a_rate_stars")
+async def a_rate_stars(c: CallbackQuery):
+    if not check_admin_cb(c):
+        await c.answer("⛔ Доступ запрещён", show_alert=True)
+        return
+    admin_state[c.from_user.id] = "rate_stars"
+    cur = get_stars_per_gram()
+    await c.message.edit_text(
+        f"⭐ <b>Курс звёзд</b>\n"
+        f"━━━━━━━━━━━━━━━\n\n"
+        f"Сейчас: 1 GRAM = <b>{cur} Stars</b>\n\n"
+        f"Введите новое число звёзд за 1 GRAM (например 110):",
+        reply_markup=admin_back_ikb())
     await c.answer()
 
 # ---------- РЕДАКТОР КНОПОК МЕНЮ ----------
@@ -2147,15 +2172,6 @@ async def a_give_cancel(c: CallbackQuery):
     await c.message.edit_text("Отменено.", reply_markup=admin_menu_ikb())
     await c.answer()
 
-@dp.callback_query(F.data == "a_rate_rub")
-async def a_rate_rub(c: CallbackQuery):
-    if not check_admin_cb(c):
-        await c.answer("⛔ Доступ запрещён", show_alert=True)
-        return
-    admin_state[c.from_user.id] = "rate_rub"
-    await c.message.edit_text(f"💱 Текущий курс: 1 GRAM = <b>{get_rate():.2f} RUB</b>\n\nВведите новый курс:", reply_markup=admin_back_ikb())
-    await c.answer()
-
 @dp.callback_query(F.data == "a_reqs")
 async def a_reqs(c: CallbackQuery):
     if not check_admin_cb(c):
@@ -2515,9 +2531,8 @@ async def bc_delete_photo(c: CallbackQuery):
     )
     await c.answer()
 
-# ---------- ОПЛАТА ЗВЁЗДАМИ (Telegram Stars) ----------
+# ---------- ОПЛАТА ЗВЁЗДАМИ (одно сообщение — только инвойс) ----------
 async def send_stars_invoice(uid: int, gram: float, stars: int):
-    """Отправить инвойс Telegram Stars. provider_token='', currency='XTR'."""
     payload = f"buy_gram:{uid}:{gram}:{stars}:{int(datetime.now().timestamp())}"
     title = f"Покупка {gram} GRAM"
     description = f"Пополнение баланса на {gram} GRAM за {stars} ⭐"
@@ -2528,8 +2543,8 @@ async def send_stars_invoice(uid: int, gram: float, stars: int):
             title=title,
             description=description,
             payload=payload,
-            provider_token="",       # ВАЖНО: пустая строка для Stars
-            currency="XTR",          # XTR = Telegram Stars
+            provider_token="",
+            currency="XTR",
             prices=prices,
             start_parameter=None,
         )
@@ -2540,7 +2555,6 @@ async def send_stars_invoice(uid: int, gram: float, stars: int):
 
 @dp.pre_checkout_query()
 async def pre_checkout_handler(q: PreCheckoutQuery):
-    """Обязательно ответить в течение 10 секунд."""
     try:
         await q.answer(ok=True)
     except Exception as e:
@@ -2554,7 +2568,6 @@ async def successful_payment_handler(m: Message):
     stars = int(sp.total_amount or 0)
     charge_id = sp.telegram_payment_charge_id or ""
 
-    # парсим payload: buy_gram:UID:GRAM:STARS:TS
     gram = stars_to_gram(stars)
     try:
         parts = payload.split(":")
@@ -2563,7 +2576,6 @@ async def successful_payment_handler(m: Message):
     except Exception:
         pass
 
-    # защита от повторного начисления по одному charge_id
     with db() as c:
         exists = c.execute("SELECT 1 FROM star_payments WHERE telegram_charge_id=?", (charge_id,)).fetchone()
         if exists:
@@ -2574,7 +2586,6 @@ async def successful_payment_handler(m: Message):
             (uid, charge_id, stars, gram, payload, now_iso()))
     add_balance(uid, gram)
 
-    # также создаём запись в requests для истории (подтверждённая)
     num = create_request(uid, m.from_user.username or "", "buy", gram, gram * get_rate())
     set_status(num, "confirmed", admin_id=MAIN_ADMIN_ID or uid)
 
@@ -2685,6 +2696,22 @@ async def text_router(m: Message):
         return
 
     if is_admin(uid) and state:
+        if state == "rate_stars":
+            try:
+                v = int(float(text.replace(",", ".")))
+                if v <= 0:
+                    raise ValueError
+            except ValueError:
+                await m.answer("Введите целое положительное число, например 110")
+                return
+            set_setting("stars_per_gram", str(v))
+            admin_state.pop(uid, None)
+            log_admin_action(uid, "set_stars_rate", "", str(v))
+            await m.answer(
+                f"✅ <b>Курс звёзд обновлён</b>\n\n"
+                f"1 GRAM = <b>{v} Stars</b>",
+                reply_markup=admin_menu_ikb())
+            return
         if state == "rate_rub":
             try:
                 v = float(text.replace(",", "."))
@@ -2902,9 +2929,10 @@ async def text_router(m: Message):
 
     if mode == "rate":
         stars = gram_to_stars(val)
+        rate = get_stars_per_gram()
         out = (f"💱 <b>Результат расчёта</b>\n\n"
                f"Количество: <b>{val} GRAM</b>\n"
-               f"Курс: 1 GRAM = {STARS_PER_GRAM} Stars\n"
+               f"Курс: 1 GRAM = {rate} Stars\n"
                f"Стоимость: <b>{stars} ⭐</b>")
         pending_buy.pop(uid, None)
         await m.answer(out, reply_markup=back_ikb())
@@ -2930,20 +2958,11 @@ async def text_router(m: Message):
         await m.answer(txt, reply_markup=confirm_ikb())
         return
 
-    # ПОКУПКА → отправляем инвойс звёздами
+    # ПОКУПКА → отправляем ТОЛЬКО инвойс (одно сообщение)
     pending_buy.pop(uid, None)
     stars = gram_to_stars(val)
     ok = await send_stars_invoice(uid, val, stars)
-    if ok:
-        await m.answer(
-            f"⭐ <b>Счёт на оплату</b>\n"
-            f"━━━━━━━━━━━━━━━\n\n"
-            f"💎 GRAM: <b>{val}</b>\n"
-            f"⭐ К оплате: <b>{stars} Stars</b>\n\n"
-            f"Отправьте счёт выше и подтвердите оплату в Telegram.\n"
-            f"GRAM зачислятся <b>сразу</b> после оплаты.",
-            reply_markup=back_to_menu_ikb())
-    else:
+    if not ok:
         await m.answer("❌ Не удалось создать счёт. Попробуйте позже.", reply_markup=back_ikb())
 
 # ---------- АВТООТМЕНА ----------
